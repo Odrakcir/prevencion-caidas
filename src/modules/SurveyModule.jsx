@@ -4,6 +4,7 @@ import { useIsDesktop } from "../hooks/useDesktop";
 import Button from "../components/common/Button";
 import { QUESTIONS, ENVIRONMENTAL_HAZARDS } from "../constants/surveyData";
 import RoomFloorPlan from "../components/survey/RoomFloorPlan";
+import OnboardingConsent from "../components/survey/OnboardingConsent";
 
 export default function SurveyModule({
   screen,
@@ -11,6 +12,8 @@ export default function SurveyModule({
   contact,
   setContact,
   survey,
+  consentAccepted = false,
+  onToggleConsent,
   isAdminMode = false,
   onAdminSave,
   onUserComplete,
@@ -43,42 +46,17 @@ export default function SurveyModule({
     }
   };
 
-  // 1. PANTALLA: BIENVENIDA
+  // 1. PANTALLA: ONBOARDING ÉTICO Y CONSENTIMIENTO INFORMADO (RNF 5.5)
   if (screen === "onboarding") {
     return (
-      <section style={{ maxWidth: "600px", margin: "0 auto" }}>
-        <div style={styles.card}>
-          <h2 style={styles.cardTitle}>
-            <span style={styles.statusDot("#0D9488")} />
-            Bienvenida e Información del Sistema
-          </h2>
-          <p style={styles.text}>
-            Esta plataforma web interactiva le ayudará a evaluar de forma
-            sencilla los factores físicos de su marcha y las condiciones de su
-            hogar para prevenir tropiezos.
-          </p>
-          <p
-            style={{
-              ...styles.text,
-              fontSize: "15px",
-              color: "#4B5563",
-              borderLeft: "4px solid #0D9488",
-              paddingLeft: "12px",
-            }}
-          >
-            <strong>Aviso Ético y de Privacidad:</strong> Este software es un
-            asistente educativo y de orientación que{" "}
-            <strong>
-              no emite diagnósticos médicos ni reemplaza la atención
-              profesional.
-            </strong>
-          </p>
-        </div>
-
-        <Button variant="primary" onClick={() => setScreen("support")}>
-          Iniciar Evaluación
-        </Button>
-      </section>
+      <OnboardingConsent
+        consentAccepted={consentAccepted}
+        onToggleConsent={onToggleConsent}
+        onStart={() => {
+          setScreen("support");
+          window.scrollTo(0, 0);
+        }}
+      />
     );
   }
 

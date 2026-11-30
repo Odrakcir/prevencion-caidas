@@ -59,6 +59,9 @@ export default function App() {
 
   // --- ESTADOS DE LA APP NORMAL ---
   const [roleMode, setRoleMode] = useState("recommendations");
+  const [consentAccepted, setConsentAccepted] = useState(() =>
+    Boolean(initialDraft?.consentAccepted),
+  );
   const [screen, setScreen] = useState(() =>
     initialDraft?.screen && VALID_SCREENS.has(initialDraft.screen)
       ? initialDraft.screen
@@ -218,6 +221,7 @@ export default function App() {
       currentQuestion: survey.currentQuestion,
       contact,
       screen,
+      consentAccepted,
     });
   }, [
     session,
@@ -227,6 +231,7 @@ export default function App() {
     survey.currentQuestion,
     contact,
     screen,
+    consentAccepted,
   ]);
 
   // 3. Sincronización automática cuando vuelve la conexión a internet
@@ -300,6 +305,7 @@ export default function App() {
     setIsAdminEvaluating(false);
     setEvaluatingUserId(null);
     setContact({ name: "", phone: "" });
+    setConsentAccepted(false);
     setScreen("onboarding");
     setRoleMode("recommendations");
     window.history.pushState({}, "", "/");
@@ -350,6 +356,7 @@ export default function App() {
     survey.reset();
     clearSurveyDraft();
     setContact({ name: "", phone: "" });
+    setConsentAccepted(false);
     setScreen("onboarding");
     setIsAdminEvaluating(false);
     setEvaluatingUserId(null);
@@ -532,6 +539,8 @@ export default function App() {
               contact={contact}
               setContact={setContact}
               survey={survey}
+              consentAccepted={consentAccepted}
+              onToggleConsent={setConsentAccepted}
               isAdminMode={false}
               onUserComplete={handleCompleteUserEvaluation}
             />
