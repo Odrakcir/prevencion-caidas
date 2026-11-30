@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getStyles } from "../styles/theme";
 import { useIsDesktop } from "../hooks/useDesktop";
 import PrintModal from "../components/dashboard/PrintModal";
@@ -6,6 +6,7 @@ import Button from "../components/common/Button";
 import Header from "../components/common/Header";
 import StabilityChart from "../components/dashboard/StabilityChart";
 import AdminRecommendationsAccordion from "../components/dashboard/AdminRecommendationsAccordion";
+import AdminSessionHistory from "../components/dashboard/AdminSessionHistory";
 import { supabase } from "../services/supabaseClient";
 import {
   startSession,
@@ -37,6 +38,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
   const [viewMode, setViewMode] = useState("live");
   const [allSessionIds, setAllSessionIds] = useState([]);
   const [graphSessionId, setGraphSessionId] = useState(null);
+  const chartSectionRef = useRef(null);
 
   // --- ESTADOS DEL REPORTE ---
   const [showReport, setShowReport] = useState(false);
@@ -57,7 +59,6 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
   const [newPatient, setNewPatient] = useState({
     nombres: "",
     apellidos: "",
-    rut: "",
   });
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -123,12 +124,8 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
     }
     setLoading(true);
     try {
-      await createPatient(
-        newPatient.nombres,
-        newPatient.apellidos,
-        newPatient.rut,
-      );
-      setNewPatient({ nombres: "", apellidos: "", rut: "" });
+      await createPatient(newPatient.nombres, newPatient.apellidos);
+      setNewPatient({ nombres: "", apellidos: "" });
       setShowAddForm(false);
       await loadData();
     } catch (err) {
@@ -410,6 +407,48 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
     setGraphFilter("all");
   };
 
+  const handleInspectSession = async (session) => {
+    if (!session?.id_sesion) return;
+
+    setViewMode("live");
+    setGraphFilter("all");
+    setSelectedGraphPoint(null);
+    setGraphSessionId(session.id_sesion);
+
+    if (session.id_usuario && session.id_usuario !== selectedPatientId) {
+      setSelectedPatientId(session.id_usuario);
+      try {
+        const [{ data: recs }, { data: lastHazard }, allSessions] =
+          await Promise.all([
+            supabase
+              .from("recomendaciones")
+              .select("*")
+              .eq("id_usuario", session.id_usuario)
+              .order("fecha_generacion", { ascending: false }),
+            supabase
+              .from("peligros_ambientales")
+              .select("*")
+              .eq("id_usuario", session.id_usuario)
+              .order("fecha_registro", { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+            fetchAllSessionsByUser(session.id_usuario),
+          ]);
+        setPatientRecommendations(recs || []);
+        setPatientHazards(lastHazard || {});
+        setPatientSessions(allSessions);
+        setAllSessionIds(allSessions.map((s) => s.id_sesion));
+      } catch (err) {
+        console.error("Error cargando datos de la sesión seleccionada:", err);
+      }
+    }
+
+    chartSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
   return (
     <div style={styles.wrapper}>
       <main style={styles.container}>
@@ -542,7 +581,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: isDesktop ? "1fr 1fr 1fr" : "1fr",
+                    gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr",
                     gap: "12px",
                   }}
                 >
@@ -570,18 +609,6 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                           ...newPatient,
                           apellidos: e.target.value,
                         })
-                      }
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label style={adminStyles.label}>RUT</label>
-                    <input
-                      style={adminStyles.input}
-                      placeholder="Ej: 12345678-9"
-                      value={newPatient.rut}
-                      onChange={(e) =>
-                        setNewPatient({ ...newPatient, rut: e.target.value })
                       }
                       required
                     />
@@ -829,6 +856,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
 
           {/* 3. GRÁFICO DE TELEMETRÍA E HISTÓRICO */}
           <div
+            ref={chartSectionRef}
             style={{ ...adminStyles.card, padding: "0", overflow: "hidden" }}
           >
             <div
@@ -1013,80 +1041,14 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
           )}
 
           {/* 5. HISTORIAL DE SESIONES */}
-          <div style={adminStyles.card}>
-            <h3 style={adminStyles.sectionTitle}>Historial de Pruebas</h3>
-            <div style={{ overflowX: "auto" }}>
-              <table
-                style={{
-                  width: "100%",
-                  borderCollapse: "collapse",
-                  fontSize: "13px",
-                }}
-              >
-                <thead
-                  style={{ backgroundColor: "#F9FAFB", textAlign: "left" }}
-                >
-                  <tr>
-                    <th
-                      style={{
-                        padding: "10px 12px",
-                        borderBottom: "1px solid #E5E7EB",
-                      }}
-                    >
-                      Participante
-                    </th>
-                    <th
-                      style={{
-                        padding: "10px 12px",
-                        borderBottom: "1px solid #E5E7EB",
-                      }}
-                    >
-                      Estado
-                    </th>
-                    <th
-                      style={{
-                        padding: "10px 12px",
-                        borderBottom: "1px solid #E5E7EB",
-                      }}
-                    >
-                      Fecha / Hora
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map((s) => (
-                    <tr
-                      key={s.id_sesion}
-                      style={{ borderBottom: "1px solid #F3F4F6" }}
-                    >
-                      <td style={{ padding: "10px 12px", fontWeight: "500" }}>
-                        {s.usuarios?.nombres || "Desconocido"}
-                      </td>
-                      <td style={{ padding: "10px 12px" }}>
-                        <span
-                          style={{
-                            backgroundColor:
-                              s.estado === "activa" ? "#FEF2F2" : "#ECFDF5",
-                            color:
-                              s.estado === "activa" ? "#B91C1C" : "#047857",
-                            padding: "2px 8px",
-                            borderRadius: "4px",
-                            fontSize: "11px",
-                            fontWeight: "700",
-                          }}
-                        >
-                          {s.estado.toUpperCase()}
-                        </span>
-                      </td>
-                      <td style={{ padding: "10px 12px", color: "#6B7280" }}>
-                        {new Date(s.fecha_inicio).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <AdminSessionHistory
+            sessions={sessions}
+            patients={patients}
+            activeGraphSessionId={
+              viewMode === "live" ? graphSessionId || activeSessionId : null
+            }
+            onInspectSession={handleInspectSession}
+          />
 
           {/* 6. MODAL DE REPORTE */}
           {showReport && (

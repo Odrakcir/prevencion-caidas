@@ -107,3 +107,52 @@ button:disabled {
   border-radius: 50%;
   animation: chartSpin 0.85s linear infinite;
 }
+
+.chart-scroll-container {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+.chart-scroll-container::-webkit-scrollbar {
+  height: 10px;
+}
+
+.chart-scroll-container::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+
+.chart-scroll-container::-webkit-scrollbar-thumb {
+  background-color: #94a3b8;
+  border-radius: 999px;
+  border: 2px solid #f1f5f9;
+}
+
+.chart-scroll-container::-webkit-scrollbar-thumb:hover {
+  background-color: #0f766e;
+}
+
+.vertical-scroll-container {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+.vertical-scroll-container::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.vertical-scroll-container::-webkit-scrollbar-track {
+  background: #f8fafc;
+  border-radius: 999px;
+}
+
+.vertical-scroll-container::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 999px;
+  border: 2px solid #f8fafc;
+}
+
+.vertical-scroll-container::-webkit-scrollbar-thumb:hover {
+  background-color: #0f766e;
+}

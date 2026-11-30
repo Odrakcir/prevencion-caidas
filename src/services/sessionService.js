@@ -64,7 +64,7 @@ export async function fetchActiveSessions() {
     `,
     )
     .order("fecha_inicio", { ascending: false })
-    .limit(10);
+    .limit(100);
 
   if (error) throw error;
   return data;
@@ -74,7 +74,7 @@ export async function fetchActiveSessions() {
 export async function fetchAllPatients() {
   const { data, error } = await supabase
     .from("usuarios")
-    .select("id_usuario, nombres, apellidos, rut, nivel_riesgo_actual, is_admin")
+    .select("id_usuario, nombres, apellidos, nivel_riesgo_actual, is_admin")
     .or("is_admin.is.null,is_admin.eq.false")
     .order("nombres", { ascending: true });
 
@@ -83,14 +83,13 @@ export async function fetchAllPatients() {
 }
 
 // 5. Crear un nuevo participante en la tabla usuarios
-export async function createPatient(nombres, apellidos, rut, is_admin = false) {
+export async function createPatient(nombres, apellidos, is_admin = false) {
   const { data, error } = await supabase
     .from("usuarios")
     .insert([
       {
         nombres,
         apellidos,
-        rut, // <-- Ahora pedimos RUT en vez de Email
         is_admin,
       },
     ])
@@ -321,7 +320,7 @@ export async function fetchUserProfile(idUsuario) {
   const { data, error } = await supabase
     .from("usuarios")
     .select(
-      "id_usuario, rut, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
+      "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
     )
     .eq("id_usuario", idUsuario)
     .maybeSingle();
@@ -344,12 +343,11 @@ export async function ensureUserProfile(authUser, extraData = {}) {
   const meta = authUser.user_metadata || {};
   const nombres = (extraData.nombres ?? meta.nombres ?? "").trim();
   const apellidos = (extraData.apellidos ?? meta.apellidos ?? "").trim();
-  const rut = (extraData.rut ?? meta.rut ?? "").trim();
   const fechaNacimiento =
     extraData.fecha_nacimiento ?? meta.fecha_nacimiento ?? null;
 
   // Solo insertamos si contamos con los campos obligatorios NOT NULL de public.usuarios
-  if (!nombres || !apellidos || !rut) {
+  if (!nombres || !apellidos) {
     return null;
   }
 
@@ -360,13 +358,12 @@ export async function ensureUserProfile(authUser, extraData = {}) {
         id_usuario: authUser.id,
         nombres,
         apellidos,
-        rut,
         fecha_nacimiento: fechaNacimiento || null,
         is_admin: false,
       },
     ])
     .select(
-      "id_usuario, rut, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
+      "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
     )
     .single();
 

@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import { useIsDesktop } from "../../hooks/useDesktop";
 
 export default function StabilityChartSvg({
@@ -6,36 +6,87 @@ export default function StabilityChartSvg({
   selectedGraphPoint,
   onSelectPoint,
   isHistoryMode,
+  graphFilter = "all",
   isInactive = false,
   emptyMessage = "Esperando datos de la sesión...",
 }) {
   const isDesktop = useIsDesktop();
   const scrollContainerRef = useRef(null);
   const prevCountRef = useRef(0);
+  const prevSignatureRef = useRef("");
+  const [containerWidth, setContainerWidth] = useState(0);
 
   const displayData = filteredDataSet || [];
   const totalPoints = displayData.length;
 
   // En modo sesión/en vivo con muchos puntos activamos desplazamiento horizontal con eje Y fijo
-  const useHorizontalScroll =
+  const useLiveHorizontalScroll =
     !isHistoryMode && !isInactive && totalPoints > 25;
 
-  // Al cargar una sesión larga o recibir nuevas lecturas estando al final, desplazamos al extremo derecho
+  // En modo histórico (tanto "Ver Todos" como "Días con Alertas") usamos siempre eje Y fijo
+  // con desplazamiento horizontal adaptable para auditar el historial completo sin perder resolución
+  const useHistoryScroll = isHistoryMode && !isInactive && totalPoints > 0;
+  const useScrollLayout = useLiveHorizontalScroll || useHistoryScroll;
+
+  const firstPointKey =
+    displayData[0]?.dateKey || displayData[0]?.id || displayData[0]?.time || "";
+  const datasetSignature = `${isHistoryMode ? "hist" : "live"}:${graphFilter}:${firstPointKey}`;
+
+  // Observamos el ancho real del contenedor desplazable para ajustar el ancho mínimo del SVG
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el || !useHorizontalScroll) {
+    if (!el || !useScrollLayout) return;
+
+    const updateWidth = (width) => {
+      const rounded = Math.floor(width);
+      if (rounded > 0) {
+        setContainerWidth((prev) => (prev === rounded ? prev : rounded));
+      }
+    };
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) updateWidth(entry.contentRect.width);
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    const handleResize = () => updateWidth(el.clientWidth);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [useScrollLayout]);
+
+  // Al cargar un historial/sesión larga, cambiar filtro o recibir nuevas lecturas estando al final,
+  // desplazamos automáticamente hacia el extremo derecho (registros más recientes)
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !useScrollLayout) {
       prevCountRef.current = totalPoints;
+      prevSignatureRef.current = datasetSignature;
       return;
     }
 
-    const wasInitialLoad = prevCountRef.current === 0 || Math.abs(totalPoints - prevCountRef.current) > 5;
+    const signatureChanged = prevSignatureRef.current !== datasetSignature;
+    const wasInitialLoad =
+      prevCountRef.current === 0 ||
+      Math.abs(totalPoints - prevCountRef.current) > 5;
     const isNearRight = el.scrollWidth - el.clientWidth - el.scrollLeft < 120;
 
-    if (wasInitialLoad || isNearRight) {
-      el.scrollLeft = el.scrollWidth;
-    }
     prevCountRef.current = totalPoints;
-  }, [totalPoints, useHorizontalScroll]);
+    prevSignatureRef.current = datasetSignature;
+
+    if (signatureChanged || wasInitialLoad || isNearRight) {
+      const rafId = requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollLeft =
+            scrollContainerRef.current.scrollWidth;
+        }
+      });
+      return () => cancelAnimationFrame(rafId);
+    }
+  }, [totalPoints, useScrollLayout, datasetSignature]);
 
   const scrollToStart = () => {
     if (scrollContainerRef.current) {
@@ -69,9 +120,387 @@ export default function StabilityChartSvg({
   };
 
   // =========================================================================
-  // MODO 1: SESIÓN COMPLETA CON DESPLAZAMIENTO HORIZONTAL + EJE Y FIJO
+  // MODO 1A: HISTÓRICO COMPLETO / DÍAS CON ALERTAS CON SCROLL HORIZONTAL + EJE Y FIJO
   // =========================================================================
-  if (useHorizontalScroll) {
+  if (useHistoryScroll) {
+    const svgHeight = isDesktop ? 300 : 255;
+    const chartTop = 28;
+    const chartBottom = svgHeight - 48;
+    const chartHeight = chartBottom - chartTop;
+
+    const getY = (stability) => {
+      const clamped = Math.max(0, Math.min(100, Number(stability) || 0));
+      return chartBottom - (clamped / 100) * chartHeight;
+    };
+
+    const y100 = getY(100);
+    const y80 = getY(80);
+    const y50 = getY(50);
+    const y0 = getY(0);
+
+    // Ancho fijo por día para garantizar legibilidad constante incluso con decenas o cientos de días
+    const slotWidth = isDesktop ? 88 : 72;
+    const barWidth = isDesktop ? 40 : 34;
+    const padX = isDesktop ? 20 : 14;
+    const fallbackWidth = isDesktop ? 860 : 300;
+    const viewportWidth = containerWidth || fallbackWidth;
+
+    const requiredWidth = padX * 2 + totalPoints * slotWidth;
+    const isOverflowing = requiredWidth > viewportWidth + 2;
+    const contentWidth = isOverflowing ? requiredWidth : viewportWidth;
+
+    const effectiveSlotWidth = isOverflowing
+      ? slotWidth
+      : Math.min(
+          isDesktop ? 112 : 84,
+          (contentWidth - padX * 2) / Math.max(totalPoints, 1),
+        );
+    const groupWidth = totalPoints * effectiveSlotWidth;
+    const startX = isOverflowing ? padX : (contentWidth - groupWidth) / 2;
+    const getBarX = (index) =>
+      startX + index * effectiveSlotWidth + effectiveSlotWidth / 2;
+
+    const pathString = displayData
+      .map((d, i) => `${i === 0 ? "M" : "L"} ${getBarX(i)} ${getY(d.stability)}`)
+      .join(" ");
+
+    const firstDay = displayData[0];
+    const lastDay = displayData[totalPoints - 1];
+    const spansMultipleYears =
+      firstDay?.year && lastDay?.year && firstDay.year !== lastDay.year;
+
+    const getDateCaption = (day) =>
+      spansMultipleYears
+        ? day?.shortDateWithYear || day?.shortDate || ""
+        : day?.shortDate || "";
+
+    const firstDateLabel = getDateCaption(firstDay);
+    const lastDateLabel = getDateCaption(lastDay);
+    const dateRangeLabel =
+      totalPoints === 1
+        ? firstDateLabel
+        : `${firstDateLabel} – ${lastDateLabel}`;
+
+    const isAlertsFilter = graphFilter === "alerts";
+    const summaryPrefix = isAlertsFilter
+      ? "Días con alertas:"
+      : "Historial completo:";
+    const dayUnit = totalPoints === 1 ? "día" : "días";
+
+    return (
+      <div
+        style={{
+          width: "100%",
+          backgroundColor: "#FFFFFF",
+          border: "1px solid #CBD5E1",
+          borderRadius: "12px",
+          padding: isDesktop ? "12px 14px 10px" : "10px 8px 8px",
+          boxSizing: "border-box",
+        }}
+      >
+        {/* Barra guía de navegación y desplazamiento horizontal */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "8px",
+            marginBottom: "8px",
+            paddingBottom: "8px",
+            borderBottom: "1px solid #F1F5F9",
+            fontSize: "12.5px",
+            color: "#475569",
+          }}
+        >
+          <span style={{ fontWeight: "600" }}>
+            {summaryPrefix}{" "}
+            <strong>
+              {totalPoints} {dayUnit}
+            </strong>
+            {dateRangeLabel ? ` (${dateRangeLabel})` : ""}
+            {isOverflowing
+              ? " · Desliza horizontalmente"
+              : " · Vista completa en pantalla"}
+          </span>
+
+          {totalPoints > 1 && (
+            <div style={{ display: "flex", gap: "6px" }}>
+              <button
+                type="button"
+                onClick={scrollToStart}
+                disabled={!isOverflowing}
+                title={
+                  isOverflowing
+                    ? "Ir al primer día registrado"
+                    : "Todos los días ya están visibles en pantalla"
+                }
+                style={{
+                  padding: "4px 10px",
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  borderRadius: "6px",
+                  border: "1px solid #CBD5E1",
+                  backgroundColor: "#F8FAFC",
+                  color: "#334155",
+                  cursor: isOverflowing ? "pointer" : "not-allowed",
+                }}
+              >
+                ← Inicio
+              </button>
+              <button
+                type="button"
+                onClick={scrollToEnd}
+                disabled={!isOverflowing}
+                title={
+                  isOverflowing
+                    ? "Ir al día más reciente"
+                    : "Todos los días ya están visibles en pantalla"
+                }
+                style={{
+                  padding: "4px 10px",
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  borderRadius: "6px",
+                  border: `1px solid ${isAlertsFilter ? "#DC2626" : "#0F766E"}`,
+                  backgroundColor: isAlertsFilter ? "#FEF2F2" : "#F0FDFA",
+                  color: isAlertsFilter ? "#B91C1C" : "#0F766E",
+                  cursor: isOverflowing ? "pointer" : "not-allowed",
+                }}
+              >
+                Más reciente →
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Contenedor Flex: Eje Y fijo a la izquierda + área desplazable a la derecha */}
+        <div style={{ display: "flex", alignItems: "stretch", width: "100%" }}>
+          {/* Eje Y fijo (siempre visible al hacer scroll) */}
+          <svg
+            width="46"
+            height={svgHeight}
+            viewBox={`0 0 46 ${svgHeight}`}
+            aria-hidden="true"
+            style={{ flexShrink: 0, display: "block" }}
+          >
+            {[
+              { value: 100, y: y100, labelColor: "#065F46" },
+              { value: 80, y: y80, labelColor: "#047857" },
+              { value: 50, y: y50, labelColor: "#B45309" },
+              { value: 0, y: y0, labelColor: "#64748B" },
+            ].map((tick) => (
+              <text
+                key={tick.value}
+                x="40"
+                y={tick.y + 4}
+                fill={tick.labelColor}
+                fontSize="11.5"
+                fontWeight="700"
+                textAnchor="end"
+              >
+                {tick.value}%
+              </text>
+            ))}
+          </svg>
+
+          {/* Zona desplazable horizontalmente */}
+          <div
+            ref={scrollContainerRef}
+            className="chart-scroll-container"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              overflowX: "auto",
+              overflowY: "hidden",
+              WebkitOverflowScrolling: "touch",
+              paddingBottom: "6px",
+            }}
+          >
+            <svg
+              width={contentWidth}
+              height={svgHeight}
+              viewBox={`0 0 ${contentWidth} ${svgHeight}`}
+              role="img"
+              aria-label={
+                isAlertsFilter
+                  ? "Gráfico histórico desplazable de días con alertas de inestabilidad"
+                  : "Gráfico histórico desplazable de estabilidad promedio por día"
+              }
+              style={{ display: "block" }}
+            >
+              {/* Bandas de estabilidad exactas */}
+              <rect
+                x="0"
+                y={y100}
+                width={contentWidth}
+                height={y80 - y100}
+                fill="#ECFDF5"
+                opacity="0.75"
+              />
+              <rect
+                x="0"
+                y={y80}
+                width={contentWidth}
+                height={y50 - y80}
+                fill="#FFFBEB"
+                opacity="0.75"
+              />
+              <rect
+                x="0"
+                y={y50}
+                width={contentWidth}
+                height={y0 - y50}
+                fill="#FEF2F2"
+                opacity="0.7"
+              />
+
+              {/* Líneas horizontales alineadas exactamente con el eje Y fijo */}
+              {[
+                { value: 100, y: y100, color: "#059669" },
+                { value: 80, y: y80, color: "#10B981" },
+                { value: 50, y: y50, color: "#D97706" },
+                { value: 0, y: y0, color: "#CBD5E1" },
+              ].map((tick) => (
+                <line
+                  key={tick.value}
+                  x1="0"
+                  y1={tick.y}
+                  x2={contentWidth}
+                  y2={tick.y}
+                  stroke={tick.color}
+                  strokeWidth={tick.value === 0 ? "1.5" : "1"}
+                  strokeDasharray={tick.value === 0 ? undefined : "4 4"}
+                  opacity={tick.value === 0 ? "1" : "0.65"}
+                />
+              ))}
+
+              {/* Barras diarias clickeables con resolución fija */}
+              {displayData.map((d, i) => {
+                const cx = getBarX(i);
+                const barTop = getY(d.stability);
+                const barHeight = Math.max(4, y0 - barTop);
+                const selected = isPointSelected(d);
+                const hasAlerts = (d.alertsCount || 0) > 0;
+                const barColor = d.statusColor || "#0F766E";
+                const alertText = `!${d.alertsCount}`;
+                const badgeWidth = Math.max(28, alertText.length * 7 + 12);
+                const dateCaption = getDateCaption(d);
+
+                return (
+                  <g
+                    key={d.dateKey || `${d.time}-${i}`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => onSelectPoint(d)}
+                  >
+                    <rect
+                      x={cx - effectiveSlotWidth / 2}
+                      y={chartTop - 12}
+                      width={effectiveSlotWidth}
+                      height={chartHeight + 56}
+                      fill={
+                        selected ? "rgba(15, 118, 110, 0.08)" : "transparent"
+                      }
+                      rx="6"
+                    />
+
+                    <rect
+                      x={cx - barWidth / 2}
+                      y={barTop}
+                      width={barWidth}
+                      height={barHeight}
+                      rx="6"
+                      fill={barColor}
+                      opacity={selected ? 0.96 : 0.8}
+                      stroke={selected ? "#0F172A" : "none"}
+                      strokeWidth={selected ? "2" : "0"}
+                    />
+
+                    <text
+                      x={cx}
+                      y={Math.max(16, barTop - 8)}
+                      fill="#0F172A"
+                      fontSize="12"
+                      fontWeight="800"
+                      textAnchor="middle"
+                    >
+                      {d.stability}%
+                    </text>
+
+                    {hasAlerts && (
+                      <g>
+                        <rect
+                          x={cx - badgeWidth / 2}
+                          y={Math.min(y0 - 20, barTop + 6)}
+                          width={badgeWidth}
+                          height="16"
+                          rx="8"
+                          fill="#DC2626"
+                          stroke="#FFFFFF"
+                          strokeWidth="1.5"
+                        />
+                        <text
+                          x={cx}
+                          y={Math.min(y0 - 8.5, barTop + 17.5)}
+                          fill="#FFFFFF"
+                          fontSize="10"
+                          fontWeight="800"
+                          textAnchor="middle"
+                        >
+                          {alertText}
+                        </text>
+                      </g>
+                    )}
+
+                    <text
+                      x={cx}
+                      y={y0 + 19}
+                      fill={selected ? "#0F766E" : "#1E293B"}
+                      fontSize="12.5"
+                      fontWeight={selected ? "800" : "700"}
+                      textAnchor="middle"
+                    >
+                      {d.time}
+                    </text>
+                    {dateCaption && (
+                      <text
+                        x={cx}
+                        y={y0 + 35}
+                        fill={selected ? "#0F766E" : "#64748B"}
+                        fontSize="10.5"
+                        fontWeight="600"
+                        textAnchor="middle"
+                      >
+                        {dateCaption}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Línea punteada de tendencia diaria */}
+              {totalPoints > 1 && (
+                <path
+                  d={pathString}
+                  fill="none"
+                  stroke="#0F172A"
+                  strokeWidth="2"
+                  strokeDasharray="3 3"
+                  opacity="0.45"
+                  pointerEvents="none"
+                />
+              )}
+            </svg>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // MODO 1B: SESIÓN COMPLETA CON DESPLAZAMIENTO HORIZONTAL + EJE Y FIJO
+  // =========================================================================
+  if (useLiveHorizontalScroll) {
     const svgHeight = isDesktop ? 290 : 240;
     const chartTop = 24;
     const chartBottom = svgHeight - 42;
@@ -96,8 +525,9 @@ export default function StabilityChartSvg({
           : Math.max(8, Math.floor(20000 / totalPoints));
 
     const padX = 24;
+    const minContentWidth = Math.max(680, containerWidth || 0);
     const contentWidth = Math.max(
-      680,
+      minContentWidth,
       padX * 2 + (totalPoints - 1) * pxPerPoint,
     );
 
@@ -121,6 +551,7 @@ export default function StabilityChartSvg({
 
     const firstTime = displayData[0]?.time || "";
     const lastTime = displayData[totalPoints - 1]?.time || "";
+    const isAlertsFilter = graphFilter === "alerts";
 
     return (
       <div
@@ -149,8 +580,11 @@ export default function StabilityChartSvg({
           }}
         >
           <span style={{ fontWeight: "600" }}>
-            Sesión completa: <strong>{totalPoints} lecturas</strong> ({firstTime}{" "}
-            – {lastTime}) · Desliza horizontalmente
+            {isAlertsFilter ? "Alertas de la sesión:" : "Sesión completa:"}{" "}
+            <strong>
+              {totalPoints} {isAlertsFilter ? "eventos" : "lecturas"}
+            </strong>{" "}
+            ({firstTime} – {lastTime}) · Desliza horizontalmente
           </span>
           <div style={{ display: "flex", gap: "6px" }}>
             <button
@@ -221,13 +655,14 @@ export default function StabilityChartSvg({
           {/* Zona desplazable horizontalmente */}
           <div
             ref={scrollContainerRef}
+            className="chart-scroll-container"
             style={{
               flex: 1,
               minWidth: 0,
               overflowX: "auto",
               overflowY: "hidden",
               WebkitOverflowScrolling: "touch",
-              paddingBottom: "4px",
+              paddingBottom: "6px",
             }}
           >
             <svg
@@ -391,7 +826,7 @@ export default function StabilityChartSvg({
   }
 
   // =========================================================================
-  // MODO 2: HISTÓRICO, SESIONES CORTAS (≤ 25 LECTURAS) O INACTIVO
+  // MODO 2: SESIONES CORTAS (≤ 25 LECTURAS), VACÍO O INACTIVO
   // =========================================================================
   const viewWidth = 560;
   const viewHeight = 250;
@@ -413,10 +848,6 @@ export default function StabilityChartSvg({
   const y0 = getY(0);
 
   const getPointX = (index) => {
-    if (isHistoryMode) {
-      const slotWidth = plotWidth / Math.max(totalPoints, 1);
-      return plotLeft + slotWidth * index + slotWidth / 2;
-    }
     if (totalPoints <= 1) return plotLeft + plotWidth / 2;
     const innerLeft = plotLeft + 14;
     const innerRight = plotRight - 14;
@@ -431,9 +862,6 @@ export default function StabilityChartSvg({
     totalPoints > 1
       ? `${pathString} L ${getPointX(totalPoints - 1)} ${y0} L ${getPointX(0)} ${y0} Z`
       : "";
-
-  const historySlotWidth = plotWidth / Math.max(totalPoints, 1);
-  const barWidth = Math.min(48, Math.max(22, historySlotWidth * 0.48));
 
   const maxLiveLabels = isDesktop ? 6 : 4;
   const shouldShowLiveLabel = (index) => {
@@ -568,120 +996,6 @@ export default function StabilityChartSvg({
             </text>
           </g>
         ))}
-
-        {/* MODO HISTÓRICO: Barras diarias + línea de tendencia */}
-        {isHistoryMode && totalPoints > 0 && (
-          <>
-            {displayData.map((d, i) => {
-              const cx = getPointX(i);
-              const barTop = getY(d.stability);
-              const barHeight = Math.max(4, y0 - barTop);
-              const selected = isPointSelected(d);
-              const hasAlerts = (d.alertsCount || 0) > 0;
-              const barColor = d.statusColor || "#0F766E";
-
-              return (
-                <g
-                  key={d.dateKey || `${d.time}-${i}`}
-                  style={{ cursor: "pointer" }}
-                  onClick={() => onSelectPoint(d)}
-                >
-                  <rect
-                    x={cx - historySlotWidth / 2}
-                    y={chartTop - 10}
-                    width={historySlotWidth}
-                    height={chartHeight + 54}
-                    fill={selected ? "rgba(15, 118, 110, 0.06)" : "transparent"}
-                    rx="6"
-                  />
-
-                  <rect
-                    x={cx - barWidth / 2}
-                    y={barTop}
-                    width={barWidth}
-                    height={barHeight}
-                    rx="6"
-                    fill={barColor}
-                    opacity={selected ? 0.96 : 0.78}
-                    stroke={selected ? "#0F172A" : "none"}
-                    strokeWidth={selected ? "2" : "0"}
-                  />
-
-                  <text
-                    x={cx}
-                    y={Math.max(15, barTop - 8)}
-                    fill="#0F172A"
-                    fontSize="12"
-                    fontWeight="800"
-                    textAnchor="middle"
-                  >
-                    {d.stability}%
-                  </text>
-
-                  {hasAlerts && (
-                    <g>
-                      <rect
-                        x={cx - 14}
-                        y={Math.min(y0 - 20, barTop + 6)}
-                        width="28"
-                        height="16"
-                        rx="8"
-                        fill="#DC2626"
-                        stroke="#FFFFFF"
-                        strokeWidth="1.5"
-                      />
-                      <text
-                        x={cx}
-                        y={Math.min(y0 - 8.5, barTop + 17.5)}
-                        fill="#FFFFFF"
-                        fontSize="10"
-                        fontWeight="800"
-                        textAnchor="middle"
-                      >
-                        !{d.alertsCount}
-                      </text>
-                    </g>
-                  )}
-
-                  <text
-                    x={cx}
-                    y={y0 + 18}
-                    fill={selected ? "#0F766E" : "#1E293B"}
-                    fontSize="12.5"
-                    fontWeight={selected ? "800" : "700"}
-                    textAnchor="middle"
-                  >
-                    {d.time}
-                  </text>
-                  {d.shortDate && (
-                    <text
-                      x={cx}
-                      y={y0 + 33}
-                      fill={selected ? "#0F766E" : "#64748B"}
-                      fontSize="10.5"
-                      fontWeight="600"
-                      textAnchor="middle"
-                    >
-                      {d.shortDate}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-
-            {totalPoints > 1 && (
-              <path
-                d={pathString}
-                fill="none"
-                stroke="#0F172A"
-                strokeWidth="2"
-                strokeDasharray="3 3"
-                opacity="0.45"
-                pointerEvents="none"
-              />
-            )}
-          </>
-        )}
 
         {/* MODO SESIÓN CORTA (≤ 25 puntos): Curva continua */}
         {!isHistoryMode && totalPoints > 0 && (

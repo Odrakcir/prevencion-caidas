@@ -200,7 +200,6 @@ export default function PrintModal({
             >
               <span>
                 <strong>Participante:</strong> {participantName}
-                {patient?.rut ? ` (${patient.rut})` : ""}
               </span>
               <span>
                 <strong>Fecha:</strong> {new Date().toLocaleDateString("es-CL")}

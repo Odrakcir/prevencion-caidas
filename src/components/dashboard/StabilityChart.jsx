@@ -86,7 +86,9 @@ export default function StabilityChart({
   const emptyMessage = !hasSession
     ? "Sin sesiones de sensores registradas"
     : graphFilter === "alerts"
-      ? "No se registraron eventos de inestabilidad en este período."
+      ? isHistoryMode
+        ? "No se registraron días con alertas en el historial."
+        : "No se registraron eventos de inestabilidad en esta sesión."
       : isHistoryMode
         ? "Aún no existen días con telemetría registrada para este participante."
         : "Esperando lecturas del sensor para esta sesión...";
@@ -102,7 +104,6 @@ export default function StabilityChart({
     const participantName = patient
       ? `${patient.nombres || ""} ${patient.apellidos || ""}`.trim()
       : "Participante seleccionado";
-    const participantRut = patient?.rut ? ` (${patient.rut})` : "";
     const dateStr = new Date().toLocaleDateString("es-CL");
 
     const formatDelta = (delta) => {
@@ -203,7 +204,7 @@ export default function StabilityChart({
               Análisis Histórico de Marcha
             </h1>
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:13px;color:#334155;">
-              <span><strong>Participante:</strong> ${participantName}${participantRut}</span>
+              <span><strong>Participante:</strong> ${participantName}</span>
               <span><strong>Período:</strong> ${reportProgression.dateRangeLabel}</span>
               <span><strong>Emisión:</strong> ${dateStr}</span>
             </div>
@@ -418,7 +419,7 @@ export default function StabilityChart({
             {isEmptyInactive
               ? "Este gráfico permanecerá inactivo hasta que el investigador realice una sesión de prueba con los sensores."
               : isHistoryMode
-                ? "Estabilidad promedio diaria y conteo de alertas acumuladas (últimos 7 días activos)."
+                ? "Estabilidad promedio diaria y conteo de alertas acumuladas del historial completo (día a día)."
                 : "Seguimiento continuo de postura, apoyo plantar e inclinación lumbar."}
           </p>
         </div>
@@ -505,7 +506,7 @@ export default function StabilityChart({
                   : "none",
               }}
             >
-              Semanal
+              Histórico
             </button>
           </div>
         )}
@@ -873,6 +874,7 @@ export default function StabilityChart({
             selectedGraphPoint={isEmptyInactive ? null : selectedGraphPoint}
             onSelectPoint={isEmptyInactive ? () => {} : setSelectedGraphPoint}
             isHistoryMode={isHistoryMode}
+            graphFilter={graphFilter}
             isInactive={isEmptyInactive}
             emptyMessage={emptyMessage}
           />

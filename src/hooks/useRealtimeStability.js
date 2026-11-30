@@ -204,14 +204,19 @@ export function processWeeklyData(telemetryData) {
         weekday: "long",
         day: "numeric",
         month: "long",
+        year: "numeric",
       });
       const longDate =
         longDateRaw.charAt(0).toUpperCase() + longDateRaw.slice(1);
+      const year = dateObj.getFullYear();
+      const shortDateWithYear = `${shortDate}/${String(year).slice(-2)}`;
 
       groupedByDay[dateKey] = {
         dateKey,
+        year,
         dayName,
         shortDate,
+        shortDateWithYear,
         longDate,
         totalStability: 0,
         minStability: 100,
@@ -247,8 +252,10 @@ export function processWeeklyData(telemetryData) {
 
       return {
         dateKey: bucket.dateKey,
+        year: bucket.year,
         time: bucket.dayName,
         shortDate: bucket.shortDate,
+        shortDateWithYear: bucket.shortDateWithYear,
         fullTime: bucket.longDate,
         stability: avg,
         minStability: bucket.minStability,
@@ -272,8 +279,8 @@ export function processWeeklyData(telemetryData) {
       };
     });
 
-  // Retornar los últimos 7 días con actividad registrada
-  return weeklyArray.slice(-7);
+  // Retornar el historial completo de días con actividad registrada (orden cronológico)
+  return weeklyArray;
 }
 
 // Calcula el lunes local de la semana de una fecha dada (para agrupar por semana calendario)

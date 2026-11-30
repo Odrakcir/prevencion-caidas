@@ -5,17 +5,6 @@ import Button from "../components/common/Button";
 import { supabase } from "../services/supabaseClient";
 import { ensureUserProfile } from "../services/sessionService";
 
-// Normaliza RUT chileno a formato sin puntos y con guión (ej: 12345678-9)
-function normalizeRut(raw) {
-  const clean = raw.replace(/[^0-9kK]/g, "").toUpperCase();
-  if (clean.length <= 1) return clean;
-  return `${clean.slice(0, -1)}-${clean.slice(-1)}`;
-}
-
-function isValidRutFormat(rut) {
-  return /^\d{7,8}-[0-9K]$/.test(rut);
-}
-
 export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
   const isDesktop = useIsDesktop();
   const styles = getStyles(isDesktop);
@@ -28,7 +17,6 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
   // Campos exclusivos de registro (coinciden con public.usuarios)
   const [nombres, setNombres] = useState("");
   const [apellidos, setApellidos] = useState("");
-  const [rut, setRut] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -90,16 +78,10 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
 
     const cleanNombres = nombres.trim();
     const cleanApellidos = apellidos.trim();
-    const formattedRut = normalizeRut(rut);
     const cleanEmail = email.trim();
 
     if (!cleanNombres || !cleanApellidos) {
       return setError("Por favor ingresa tus nombres y apellidos.");
-    }
-    if (!isValidRutFormat(formattedRut)) {
-      return setError(
-        "Ingresa un RUT válido sin puntos y con guión (ejemplo: 12345678-9).",
-      );
     }
     if (password.length < 6) {
       return setError("La contraseña debe tener al menos 6 caracteres.");
@@ -116,7 +98,6 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
             data: {
               nombres: cleanNombres,
               apellidos: cleanApellidos,
-              rut: formattedRut,
               fecha_nacimiento: fechaNacimiento || null,
             },
           },
@@ -147,7 +128,6 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
           const profile = await ensureUserProfile(authData.user, {
             nombres: cleanNombres,
             apellidos: cleanApellidos,
-            rut: formattedRut,
             fecha_nacimiento: fechaNacimiento || null,
           });
           onLoginSuccess(authData.session, profile);
@@ -155,7 +135,7 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
         } catch (profileErr) {
           if (profileErr?.code === "23505") {
             setError(
-              "Ese RUT ya está registrado en el sistema. Verifica el número o inicia sesión.",
+              "Esta cuenta ya se encuentra registrada en el sistema. Intenta iniciar sesión.",
             );
           } else {
             setError(
@@ -173,7 +153,6 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
         await ensureUserProfile(authData.user, {
           nombres: cleanNombres,
           apellidos: cleanApellidos,
-          rut: formattedRut,
           fecha_nacimiento: fechaNacimiento || null,
         });
       } catch {
@@ -441,42 +420,17 @@ export default function LoginModule({ onLoginSuccess, pwaBanner = null }) {
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr",
-                      gap: "10px",
-                    }}
-                  >
-                    <div>
-                      <label htmlFor="reg-rut" style={labelStyle}>
-                        RUT
-                      </label>
-                      <input
-                        id="reg-rut"
-                        type="text"
-                        style={styles.input}
-                        placeholder="Ej: 12345678-9"
-                        value={rut}
-                        onChange={(e) => setRut(e.target.value)}
-                        onBlur={() => {
-                          if (rut.trim()) setRut(normalizeRut(rut));
-                        }}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="reg-fecha" style={labelStyle}>
-                        Fecha de Nacimiento (opcional)
-                      </label>
-                      <input
-                        id="reg-fecha"
-                        type="date"
-                        style={styles.input}
-                        value={fechaNacimiento}
-                        onChange={(e) => setFechaNacimiento(e.target.value)}
-                      />
-                    </div>
+                  <div>
+                    <label htmlFor="reg-fecha" style={labelStyle}>
+                      Fecha de Nacimiento (opcional)
+                    </label>
+                    <input
+                      id="reg-fecha"
+                      type="date"
+                      style={styles.input}
+                      value={fechaNacimiento}
+                      onChange={(e) => setFechaNacimiento(e.target.value)}
+                    />
                   </div>
                 </>
               )}

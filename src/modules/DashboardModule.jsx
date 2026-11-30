@@ -83,11 +83,6 @@ export default function DashboardView({
             <p style={{ margin: "6px 0", fontSize: "16px" }}>
               <strong>Usuario:</strong> {fullName}
             </p>
-            {userProfile?.rut && (
-              <p style={{ margin: "6px 0", fontSize: "15.5px", color: "#475569" }}>
-                <strong>RUT:</strong> {userProfile.rut}
-              </p>
-            )}
             <p style={{ margin: "6px 0", fontSize: "16px" }}>
               <strong>Contacto Familiar:</strong>{" "}
               {contact.name || "Sin registrar"}
