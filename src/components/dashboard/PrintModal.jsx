@@ -46,12 +46,125 @@ export default function PrintModal({
 
   const hasTelemetryMetrics = Boolean(
     metrics &&
-      (metrics.avgStability > 0 ||
+      (metrics.totalSamples > 0 ||
+        metrics.avgStability > 0 ||
         metrics.avgTilt > 0 ||
-        metrics.avgAccel > 0 ||
         metrics.avgRms > 0 ||
         metrics.avgActivity > 0),
   );
+
+  // Traduce las mediciones del cinturón a mensajes amables y claros para personas mayores (65+)
+  const getFriendlyBalanceSummary = (m) => {
+    const stab = Number(m?.avgStability) || 0;
+    const tilt = Number(m?.avgTilt) || 0;
+    const rms = Number(m?.avgRms) || 0;
+    const alerts = Number(m?.alertsCount) || 0;
+
+    let overall;
+    if (stab >= 80) {
+      overall = {
+        title: "Caminata firme y equilibrada",
+        message:
+          "Durante tus recorridos con el cinturón mantuviste un buen equilibrio y una postura segura. Sigue caminando con tranquilidad y manteniendo tus espacios despejados.",
+        bg: "#ECFDF5",
+        border: "#A7F3D0",
+        accent: "#059669",
+        text: "#065F46",
+      };
+    } else if (stab >= 50) {
+      overall = {
+        title: "Caminata en acompañamiento preventivo",
+        message:
+          "Notamos algunos momentos de leve balanceo al caminar. Es una buena señal para desplazarte sin apuro, usar calzado firme y aplicar las mejoras sugeridas en casa.",
+        bg: "#FFFBEB",
+        border: "#FDE68A",
+        accent: "#D97706",
+        text: "#92400E",
+      };
+    } else {
+      overall = {
+        title: "Conviene reforzar los apoyos al caminar",
+        message:
+          "El cinturón registró varios momentos en que costó mantener el equilibrio. Te sugerimos compartir esta ficha con tu familia para priorizar los apoyos en el hogar y caminar siempre con calma y buena luz.",
+        bg: "#FEF2F2",
+        border: "#FECACA",
+        accent: "#DC2626",
+        text: "#991B1B",
+      };
+    }
+
+    let posture;
+    if (tilt <= 10) {
+      posture = {
+        headline: "Cuerpo erguido y firme",
+        detail: "Mantuviste la espalda derecha y estable durante las pruebas.",
+      };
+    } else if (tilt <= 20) {
+      posture = {
+        headline: "Postura natural al caminar",
+        detail: "Una inclinación suave y habitual al desplazarse por la casa.",
+      };
+    } else if (tilt <= 35) {
+      posture = {
+        headline: "Inclinación notoria en algunos tramos",
+        detail:
+          "Conviene caminar con calma y apoyarse en superficies firmes cuando lo necesites.",
+      };
+    } else {
+      posture = {
+        headline: "Inclinación marcada al desplazarse",
+        detail:
+          "Sugerimos revisar pasillos despejados, buena iluminación y barras de sujeción junto a tu familia.",
+      };
+    }
+
+    let smoothness;
+    if (rms < 0.5) {
+      smoothness = {
+        headline: "Movimientos pausados y tranquilos",
+        detail: "Desplazamiento muy sereno y sin sobresaltos durante el registro.",
+      };
+    } else if (rms <= 2.2) {
+      smoothness = {
+        headline: "Pasos fluidos y controlados",
+        detail:
+          "Tu caminata se mantuvo estable, con pasos y giros regulares y seguros.",
+      };
+    } else if (rms <= 3.5) {
+      smoothness = {
+        headline: "Pasos algo irregulares en algunos momentos",
+        detail:
+          "Tómate unos segundos al levantarte o al girar en pasillos y habitaciones.",
+      };
+    } else {
+      smoothness = {
+        headline: "Movimientos bruscos en algunos tramos",
+        detail:
+          "Procura caminar sin apuro, evitar giros rápidos y despejar objetos del suelo.",
+      };
+    }
+
+    const attention =
+      alerts === 0
+        ? {
+            headline: "Sin momentos de pérdida de equilibrio",
+            detail:
+              "Durante los recorridos no se observaron episodios que requieran atención especial.",
+            color: "#059669",
+          }
+        : {
+            headline: `${alerts} ${alerts === 1 ? "momento" : "momentos"} para caminar con mayor calma`,
+            detail:
+              "Son recordatorios preventivos para reforzar la seguridad en casa, nunca un diagnóstico médico.",
+            color: "#B45309",
+          };
+
+    return { overall, posture, smoothness, attention };
+  };
+
+  const friendlyBalance = hasTelemetryMetrics
+    ? getFriendlyBalanceSummary(metrics)
+    : null;
 
   const participantName = patient
     ? `${patient.nombres || ""} ${patient.apellidos || ""}`.trim()
@@ -415,7 +528,7 @@ export default function PrintModal({
             )}
           </div>
 
-          {/* 4. TELEMETRÍA LUMBAR (Solo si existen sesiones registradas) */}
+          {/* 4. EQUILIBRIO AL CAMINAR (Lenguaje cercano y sin tecnicismos) */}
           <div className="keep-together" style={{ marginBottom: "24px" }}>
             <h2
               style={{
@@ -427,159 +540,210 @@ export default function PrintModal({
                 margin: "0 0 14px 0",
               }}
             >
-              Resumen de Telemetría Lumbar (Nodo de Cintura L3–L5)
+              Cómo ha estado tu equilibrio al caminar
             </h2>
 
-            {hasTelemetryMetrics ? (
+            {hasTelemetryMetrics && friendlyBalance ? (
               <div>
+                {/* Resumen general amable */}
+                <div
+                  style={{
+                    backgroundColor: friendlyBalance.overall.bg,
+                    border: `1px solid ${friendlyBalance.overall.border}`,
+                    borderLeft: `4px solid ${friendlyBalance.overall.accent}`,
+                    borderRadius: "10px",
+                    padding: "13px 15px",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      marginBottom: "5px",
+                    }}
+                  >
+                    <strong
+                      style={{
+                        fontSize: "16px",
+                        color: friendlyBalance.overall.text,
+                      }}
+                    >
+                      {friendlyBalance.overall.title}
+                    </strong>
+                    <span
+                      style={{
+                        fontSize: "13px",
+                        fontWeight: "800",
+                        color: "#FFFFFF",
+                        backgroundColor: friendlyBalance.overall.accent,
+                        padding: "3px 10px",
+                        borderRadius: "999px",
+                      }}
+                    >
+                      Equilibrio general: {metrics.avgStability}%
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "14px",
+                      color: "#1E293B",
+                      lineHeight: "1.5",
+                    }}
+                  >
+                    {friendlyBalance.overall.message}
+                  </p>
+                </div>
+
+                {/* 3 tarjetas explicativas sin tecnicismos ni unidades complejas */}
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: isDesktop
-                      ? "repeat(3, 1fr)"
-                      : "repeat(2, 1fr)",
-                    gap: "12px",
-                    backgroundColor: "#F8FAFC",
-                    padding: "14px",
-                    borderRadius: "10px",
-                    border: "1px solid #E2E8F0",
+                    gridTemplateColumns: isDesktop ? "repeat(3, 1fr)" : "1fr",
+                    gap: "10px",
                   }}
                 >
-                  <div>
+                  <div
+                    style={{
+                      backgroundColor: "#F8FAFC",
+                      border: "1px solid #E2E8F0",
+                      borderRadius: "10px",
+                      padding: "12px 13px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: "800",
+                        color: "#0F766E",
+                        textTransform: "uppercase",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Tu postura al caminar
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "14.5px",
+                        fontWeight: "800",
+                        color: "#0F172A",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      {friendlyBalance.posture.headline}
+                    </div>
                     <p
                       style={{
                         margin: 0,
-                        fontSize: "12px",
+                        fontSize: "13px",
                         color: "#475569",
-                        fontWeight: "700",
+                        lineHeight: "1.45",
                       }}
                     >
-                      ESTABILIDAD PROM.
+                      {friendlyBalance.posture.detail}
                     </p>
-                    <strong
-                      style={{
-                        fontSize: "20px",
-                        color:
-                          metrics.avgStability >= 80
-                            ? "#059669"
-                            : metrics.avgStability >= 50
-                              ? "#D97706"
-                              : "#DC2626",
-                      }}
-                    >
-                      {metrics.avgStability}%
-                    </strong>
                   </div>
-                  <div>
+
+                  <div
+                    style={{
+                      backgroundColor: "#F8FAFC",
+                      border: "1px solid #E2E8F0",
+                      borderRadius: "10px",
+                      padding: "12px 13px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: "800",
+                        color: "#0F766E",
+                        textTransform: "uppercase",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Suavidad de tus pasos
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "14.5px",
+                        fontWeight: "800",
+                        color: "#0F172A",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      {friendlyBalance.smoothness.headline}
+                    </div>
                     <p
                       style={{
                         margin: 0,
-                        fontSize: "12px",
+                        fontSize: "13px",
                         color: "#475569",
-                        fontWeight: "700",
+                        lineHeight: "1.45",
                       }}
                     >
-                      INCLINACIÓN TRONCO (θ)
+                      {friendlyBalance.smoothness.detail}
                     </p>
-                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                      {metrics.avgTilt}°
-                    </strong>
                   </div>
-                  <div>
+
+                  <div
+                    style={{
+                      backgroundColor: "#F8FAFC",
+                      border: "1px solid #E2E8F0",
+                      borderRadius: "10px",
+                      padding: "12px 13px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: "800",
+                        color: "#0F766E",
+                        textTransform: "uppercase",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Momentos de atención
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "14.5px",
+                        fontWeight: "800",
+                        color: friendlyBalance.attention.color,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      {friendlyBalance.attention.headline}
+                    </div>
                     <p
                       style={{
                         margin: 0,
-                        fontSize: "12px",
+                        fontSize: "13px",
                         color: "#475569",
-                        fontWeight: "700",
+                        lineHeight: "1.45",
                       }}
                     >
-                      RMS DINÁMICO PROM.
+                      {friendlyBalance.attention.detail}
                     </p>
-                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                      {Number(metrics.avgRms ?? 0).toFixed(2)} m/s²
-                    </strong>
-                  </div>
-                  <div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "12px",
-                        color: "#475569",
-                        fontWeight: "700",
-                      }}
-                    >
-                      ACTIVIDAD DE MARCHA
-                    </p>
-                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                      {metrics.avgActivity ?? 0}%
-                    </strong>
-                  </div>
-                  <div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "12px",
-                        color: "#475569",
-                        fontWeight: "700",
-                      }}
-                    >
-                      ROTACIÓN TRONCO PROM.
-                    </p>
-                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                      {Number(metrics.avgGyro ?? 0).toFixed(2)} rad/s
-                    </strong>
-                  </div>
-                  <div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "12px",
-                        color: "#475569",
-                        fontWeight: "700",
-                      }}
-                    >
-                      ACELERACIÓN PICO MÁX.
-                    </p>
-                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                      {Number(metrics.maxAccel ?? metrics.avgAccel ?? 0).toFixed(
-                        2,
-                      )}{" "}
-                      m/s²
-                    </strong>
                   </div>
                 </div>
+
                 <p
                   style={{
                     margin: "8px 0 0 0",
-                    fontSize: "12px",
-                    color: "#64748B",
-                  }}
-                >
-                  Instrumentación exclusiva de cintura (ESP32 + MPU6050 ·
-                  v3.1-mvp-cintura)
-                  {metrics.totalSamples
-                    ? ` · ${metrics.totalSamples} lecturas analizadas`
-                    : ""}
-                  {typeof metrics.alertsCount === "number"
-                    ? ` · ${metrics.alertsCount} ${metrics.alertsCount === 1 ? "alerta crítica" : "alertas críticas"}`
-                    : ""}
-                  .
-                </p>
-                <p
-                  style={{
-                    margin: "6px 0 0 0",
                     fontSize: "11.5px",
                     color: "#64748B",
                     fontStyle: "italic",
                     lineHeight: "1.45",
                   }}
                 >
-                  ℹ️ Aviso metodológico: Las curvas y porcentajes reflejan un
-                  Índice Experimental de Estabilidad Biomecánica con fines
-                  exclusivos de investigación preventiva y seguimiento
-                  funcional. No constituyen un diagnóstico clínico ni reemplazan
-                  la evaluación médica profesional.
+                  ℹ️ Aviso importante: Este resumen es una guía preventiva
+                  experimental obtenida con el cinturón de acompañamiento. No
+                  constituye un diagnóstico médico ni reemplaza la evaluación de
+                  un profesional de la salud.
                 </p>
               </div>
             ) : (
@@ -593,9 +757,9 @@ export default function PrintModal({
                   color: "#475569",
                 }}
               >
-                Sin sesiones del sensor lumbar registradas aún. Cuando se
-                realice una prueba con el nodo de cintura, los promedios
-                aparecerán en esta sección.
+                Aún no hay recorridos registrados con el cinturón de
+                acompañamiento. Cuando realices tu primera prueba, aquí verás un
+                resumen sencillo sobre tu postura y equilibrio.
               </div>
             )}
           </div>

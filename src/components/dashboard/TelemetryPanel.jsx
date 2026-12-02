@@ -468,8 +468,8 @@ export default function TelemetryPanel({
         </div>
       </div>
 
-      {/* Acordeón colapsable de auditoría metodológica y fórmulas cinemáticas */}
-      <KinematicMethodologyAccordion sample={data.hasData ? data : null} />
+      {/* Acordeón colapsable con explicación amigable sobre cómo se mide el equilibrio */}
+      <KinematicMethodologyAccordion />
     </section>
   );
 }

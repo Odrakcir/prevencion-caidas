@@ -26,6 +26,7 @@ export default function StabilityChart({
   isSessionActive = false,
   showLivePanel = true,
   externalRealtime = null,
+  isTechnicalView = false,
 }) {
   const isDesktop = useIsDesktop();
   const styles = getStyles(isDesktop);
@@ -520,10 +521,14 @@ export default function StabilityChart({
             }}
           >
             {isEmptyInactive
-              ? "Este gráfico permanecerá inactivo hasta que el investigador realice una sesión de prueba con el sensor lumbar."
+              ? "Este gráfico se activará cuando realices tu primera prueba con el cinturón de equilibrio."
               : isHistoryMode
-                ? "Estabilidad promedio diaria y conteo de alertas acumuladas del historial completo (día a día)."
-                : "Seguimiento continuo de cinemática del tronco, inclinación lumbar y estabilidad dinámica."}
+                ? isTechnicalView
+                  ? "Estabilidad promedio diaria y conteo de alertas preventivas del historial completo (día a día)."
+                  : "Resumen día por día de cómo ha estado tu equilibrio al caminar."
+                : isTechnicalView
+                  ? "Seguimiento de postura, inclinación del tronco y equilibrio con el sensor lumbar."
+                  : "Seguimiento de tu postura y equilibrio al caminar con el cinturón de apoyo."}
           </p>
         </div>
 
@@ -650,7 +655,7 @@ export default function StabilityChart({
                 letterSpacing: "0.03em",
               }}
             >
-              Estabilidad Prom.
+              {isTechnicalView ? "Estabilidad Prom." : "Equilibrio Promedio"}
             </div>
             <div
               style={{
@@ -675,7 +680,7 @@ export default function StabilityChart({
                 letterSpacing: "0.03em",
               }}
             >
-              Eventos de Alerta
+              {isTechnicalView ? "Eventos de Alerta" : "Alertas Preventivas"}
             </div>
             <div
               style={{
@@ -796,6 +801,7 @@ export default function StabilityChart({
           isConnected={isConnected}
           isLoading={isLoadingData}
           readingsCount={liveData.length}
+          isTechnicalView={isTechnicalView}
         />
       )}
 
@@ -1015,17 +1021,29 @@ export default function StabilityChart({
               ℹ️
             </span>
             <span>
-              <strong>Aviso metodológico:</strong> Las curvas y porcentajes
-              reflejan un Índice Experimental de Estabilidad Biomecánica con
-              fines exclusivos de investigación preventiva y seguimiento
-              funcional. No constituyen un diagnóstico clínico ni reemplazan la
-              evaluación médica profesional.
+              {isTechnicalView ? (
+                <>
+                  <strong>Aviso metodológico:</strong> Las curvas y porcentajes
+                  reflejan un Índice Experimental de Estabilidad Biomecánica con
+                  fines exclusivos de investigación preventiva y seguimiento
+                  funcional. No constituyen un diagnóstico clínico ni reemplazan
+                  la evaluación médica profesional.
+                </>
+              ) : (
+                <>
+                  <strong>Aviso importante:</strong> Este gráfico es una guía
+                  preventiva experimental para acompañar tu equilibrio al
+                  caminar. No es un diagnóstico médico ni reemplaza la
+                  evaluación de un profesional de la salud.
+                </>
+              )}
             </span>
           </p>
 
           <StabilityTooltip
             point={selectedGraphPoint}
             isHistoryMode={isHistoryMode}
+            isTechnicalView={isTechnicalView}
           />
           <CrossAlerts telemetryData={liveData} hazards={hazards} />
         </>

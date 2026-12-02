@@ -1,4 +1,15 @@
-import { supabase } from "./supabaseClient";
+import { supabase, createEphemeralAuthClient } from "./supabaseClient";
+
+function isMissingAccountColumnsError(error) {
+  const code = error?.code || "";
+  const msg = (error?.message || "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    msg.includes("correo") ||
+    msg.includes("auth_user_id")
+  );
+}
 
 // 1. Iniciar una nueva sesión de prueba
 export async function startSession(idUsuario) {
@@ -74,15 +85,29 @@ export async function fetchActiveSessions() {
 export async function fetchAllPatients() {
   const { data, error } = await supabase
     .from("usuarios")
-    .select("id_usuario, nombres, apellidos, nivel_riesgo_actual, is_admin")
+    .select(
+      "id_usuario, nombres, apellidos, nivel_riesgo_actual, is_admin, correo, auth_user_id",
+    )
     .or("is_admin.is.null,is_admin.eq.false")
     .order("nombres", { ascending: true });
 
-  if (error) throw error;
+  if (error) {
+    if (isMissingAccountColumnsError(error)) {
+      const { data: legacyData, error: legacyError } = await supabase
+        .from("usuarios")
+        .select("id_usuario, nombres, apellidos, nivel_riesgo_actual, is_admin")
+        .or("is_admin.is.null,is_admin.eq.false")
+        .order("nombres", { ascending: true });
+      if (legacyError) throw legacyError;
+      return legacyData;
+    }
+    throw error;
+  }
+
   return data;
 }
 
-// 5. Crear un nuevo participante en la tabla usuarios
+// 5. Crear un nuevo participante en la tabla usuarios (siempre is_admin = false por defecto)
 export async function createPatient(nombres, apellidos, is_admin = false) {
   const { data, error } = await supabase
     .from("usuarios")
@@ -90,13 +115,150 @@ export async function createPatient(nombres, apellidos, is_admin = false) {
       {
         nombres,
         apellidos,
-        is_admin,
+        is_admin: Boolean(is_admin),
       },
     ])
     .select()
     .single();
 
   if (error) throw error;
+  return data;
+}
+
+// 5b. Asignar correo y crear/vincular cuenta de acceso exclusivo para Adulto Mayor (is_admin = false)
+export async function assignPatientAccount({
+  idUsuario,
+  nombres = "",
+  apellidos = "",
+  email,
+  password = "",
+  onlyLinkEmail = false,
+}) {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!idUsuario) throw new Error("Participante inválido.");
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error("Ingresa un correo electrónico válido.");
+  }
+
+  let authUserId = null;
+  let needsEmailConfirmation = false;
+
+  if (!onlyLinkEmail) {
+    if (!password || password.length < 6) {
+      throw new Error("La contraseña inicial debe tener al menos 6 caracteres.");
+    }
+
+    const ephemeralClient = createEphemeralAuthClient();
+    const { data: authData, error: signUpError } =
+      await ephemeralClient.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            nombres: nombres.trim(),
+            apellidos: apellidos.trim(),
+            id_usuario_vinculado: idUsuario,
+            rol: "adulto_mayor",
+          },
+        },
+      });
+
+    if (signUpError) {
+      const msg = (signUpError.message || "").toLowerCase();
+      if (msg.includes("already registered") || msg.includes("already exists")) {
+        throw new Error(
+          "Ese correo ya tiene una cuenta creada. Usa la opción 'Solo vincular correo existente' para asociarlo a este participante.",
+        );
+      }
+      throw new Error("No se pudo crear la cuenta de acceso: " + signUpError.message);
+    }
+
+    authUserId = authData?.user?.id || null;
+    needsEmailConfirmation = !authData?.session;
+  }
+
+  const updatePayload = {
+    correo: cleanEmail,
+    is_admin: false, // Garantiza acceso exclusivo a vista de adultos mayores
+  };
+  if (authUserId) {
+    updatePayload.auth_user_id = authUserId;
+  } else if (onlyLinkEmail) {
+    // Al reasignar correo manualmente limpiamos el vínculo anterior para que se enlace al iniciar sesión
+    updatePayload.auth_user_id = null;
+  }
+
+  const { data: updatedPatient, error: updateError } = await supabase
+    .from("usuarios")
+    .update(updatePayload)
+    .eq("id_usuario", idUsuario)
+    .or("is_admin.is.null,is_admin.eq.false")
+    .select(
+      "id_usuario, nombres, apellidos, nivel_riesgo_actual, is_admin, correo, auth_user_id",
+    )
+    .single();
+
+  if (updateError) {
+    if (isMissingAccountColumnsError(updateError)) {
+      throw new Error(
+        "Faltan las columnas 'correo' y 'auth_user_id' en public.usuarios. Ejecuta el archivo supabase_migration_cuentas_participantes.sql en el SQL Editor de Supabase.",
+      );
+    }
+    if (updateError.code === "23505") {
+      throw new Error(
+        "Ese correo electrónico ya está asignado a otro participante.",
+      );
+    }
+    throw updateError;
+  }
+
+  return {
+    patient: updatedPatient,
+    needsEmailConfirmation,
+    authUserId,
+  };
+}
+
+// 5c. Enviar correo de restablecimiento de contraseña al participante
+export async function sendPatientPasswordReset(email) {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail) throw new Error("El participante no tiene correo asignado.");
+
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo: window.location.origin,
+  });
+
+  if (error) throw error;
+  return true;
+}
+
+// 5d. Desvincular correo/acceso de un participante (conserva sus sesiones e historial)
+export async function unlinkPatientAccount(idUsuario) {
+  if (!idUsuario) throw new Error("Participante inválido.");
+
+  const { data, error } = await supabase
+    .from("usuarios")
+    .update({
+      correo: null,
+      auth_user_id: null,
+      is_admin: false,
+    })
+    .eq("id_usuario", idUsuario)
+    .or("is_admin.is.null,is_admin.eq.false")
+    .select(
+      "id_usuario, nombres, apellidos, nivel_riesgo_actual, is_admin, correo, auth_user_id",
+    )
+    .single();
+
+  if (error) {
+    if (isMissingAccountColumnsError(error)) {
+      throw new Error(
+        "Faltan las columnas 'correo' y 'auth_user_id' en public.usuarios. Ejecuta supabase_migration_cuentas_participantes.sql en Supabase.",
+      );
+    }
+    throw error;
+  }
+
   return data;
 }
 
@@ -314,30 +476,79 @@ export async function generateRecommendations(idUsuario, hazards) {
 }
 
 // 13. Obtener perfil del usuario autenticado desde public.usuarios
-export async function fetchUserProfile(idUsuario) {
-  if (!idUsuario) return null;
+// Busca primero por id_usuario o auth_user_id y, como respaldo, por correo asignado por el admin
+export async function fetchUserProfile(authUserId, authEmail = null) {
+  if (!authUserId) return null;
 
+  const fullSelect =
+    "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin, correo, auth_user_id";
+  const legacySelect =
+    "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin";
+
+  // 1) Buscar por id_usuario o auth_user_id
   const { data, error } = await supabase
     .from("usuarios")
-    .select(
-      "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
-    )
-    .eq("id_usuario", idUsuario)
+    .select(fullSelect)
+    .or(`id_usuario.eq.${authUserId},auth_user_id.eq.${authUserId}`)
+    .limit(1)
     .maybeSingle();
 
   if (error) {
+    if (isMissingAccountColumnsError(error)) {
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from("usuarios")
+        .select(legacySelect)
+        .eq("id_usuario", authUserId)
+        .maybeSingle();
+      if (legacyErr) {
+        console.error("Error obteniendo perfil de usuario:", legacyErr);
+        return null;
+      }
+      return legacyData;
+    }
     console.error("Error obteniendo perfil de usuario:", error);
     return null;
   }
 
-  return data;
+  if (data) return data;
+
+  // 2) Respaldo: buscar participante al que el admin le asignó este correo (solo no-admin)
+  const cleanEmail = (authEmail || "").trim().toLowerCase();
+  if (!cleanEmail) return null;
+
+  const { data: byEmail, error: emailErr } = await supabase
+    .from("usuarios")
+    .select(fullSelect)
+    .ilike("correo", cleanEmail)
+    .or("is_admin.is.null,is_admin.eq.false")
+    .limit(1)
+    .maybeSingle();
+
+  if (emailErr || !byEmail) return null;
+
+  // Vincular auth_user_id automáticamente en el primer inicio de sesión del participante
+  if (byEmail.auth_user_id !== authUserId) {
+    try {
+      const { data: linked } = await supabase
+        .from("usuarios")
+        .update({ auth_user_id: authUserId, is_admin: false })
+        .eq("id_usuario", byEmail.id_usuario)
+        .select(fullSelect)
+        .maybeSingle();
+      if (linked) return linked;
+    } catch {
+      // Si RLS impide el update, igual devolvemos el perfil encontrado
+    }
+  }
+
+  return byEmail;
 }
 
 // 14. Garantizar que exista el registro en public.usuarios sincronizado con auth.users.id
 export async function ensureUserProfile(authUser, extraData = {}) {
   if (!authUser?.id) return null;
 
-  const existing = await fetchUserProfile(authUser.id);
+  const existing = await fetchUserProfile(authUser.id, authUser.email);
   if (existing) return existing;
 
   const meta = authUser.user_metadata || {};
@@ -345,6 +556,7 @@ export async function ensureUserProfile(authUser, extraData = {}) {
   const apellidos = (extraData.apellidos ?? meta.apellidos ?? "").trim();
   const fechaNacimiento =
     extraData.fecha_nacimiento ?? meta.fecha_nacimiento ?? null;
+  const cleanEmail = (authUser.email || "").trim().toLowerCase() || null;
 
   // Solo insertamos si contamos con los campos obligatorios NOT NULL de public.usuarios
   if (!nombres || !apellidos) {
@@ -356,6 +568,8 @@ export async function ensureUserProfile(authUser, extraData = {}) {
     .insert([
       {
         id_usuario: authUser.id,
+        auth_user_id: authUser.id,
+        correo: cleanEmail,
         nombres,
         apellidos,
         fecha_nacimiento: fechaNacimiento || null,
@@ -363,11 +577,32 @@ export async function ensureUserProfile(authUser, extraData = {}) {
       },
     ])
     .select(
-      "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
+      "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin, correo, auth_user_id",
     )
     .single();
 
-  if (error) throw error;
+  if (error) {
+    if (isMissingAccountColumnsError(error)) {
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from("usuarios")
+        .insert([
+          {
+            id_usuario: authUser.id,
+            nombres,
+            apellidos,
+            fecha_nacimiento: fechaNacimiento || null,
+            is_admin: false,
+          },
+        ])
+        .select(
+          "id_usuario, nombres, apellidos, fecha_nacimiento, nivel_riesgo_actual, is_admin",
+        )
+        .single();
+      if (legacyErr) throw legacyErr;
+      return legacyData;
+    }
+    throw error;
+  }
   return data;
 }
 

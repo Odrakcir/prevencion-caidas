@@ -7,8 +7,10 @@ import PrintModal from "../components/dashboard/PrintModal";
 import { ENVIRONMENTAL_HAZARDS } from "../constants/surveyData";
 import {
   fetchUserRecommendations,
+  fetchTelemetryBySessionIds,
   saveUserRecommendationsProgress,
 } from "../services/sessionService";
+import { summarizeLumbarTelemetry } from "../hooks/useRealtimeStability";
 import { enqueuePendingRecommendations } from "../services/offlineStorage";
 
 // Mapeo estático de prefijos de ID a habitaciones del hogar
@@ -106,6 +108,7 @@ export default function RecommendationsModule({
   contact,
   hazards,
   userProfile,
+  userContext,
   onReset,
   onOfflineQueueChange,
 }) {
@@ -147,6 +150,28 @@ export default function RecommendationsModule({
   const [saveStatus, setSaveStatus] = useState(null); // null | "saved" | "error"
   const [lastSavedTime, setLastSavedTime] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printMetrics, setPrintMetrics] = useState(null);
+  const [loadingPrint, setLoadingPrint] = useState(false);
+
+  const handleOpenPrintModal = async () => {
+    const ids = userContext?.allSessionIds || [];
+    if (ids.length === 0 || !navigator.onLine) {
+      setPrintMetrics(null);
+      setShowPrintModal(true);
+      return;
+    }
+
+    setLoadingPrint(true);
+    try {
+      const telemetry = await fetchTelemetryBySessionIds(ids);
+      setPrintMetrics(summarizeLumbarTelemetry(telemetry));
+    } catch {
+      setPrintMetrics(null);
+    } finally {
+      setLoadingPrint(false);
+      setShowPrintModal(true);
+    }
+  };
 
   // Sincronizamos el estado inicial con las recomendaciones ya guardadas en Supabase
   useEffect(() => {
@@ -990,8 +1015,12 @@ export default function RecommendationsModule({
           gap: "12px",
         }}
       >
-        <Button variant="primary" onClick={() => setShowPrintModal(true)}>
-          Descargar PDF
+        <Button
+          variant="primary"
+          disabled={loadingPrint}
+          onClick={handleOpenPrintModal}
+        >
+          {loadingPrint ? "Preparando ficha..." : "Descargar PDF"}
         </Button>
 
         <Button
@@ -1021,7 +1050,7 @@ export default function RecommendationsModule({
         risk={risk}
         hazards={hazards}
         contact={contact}
-        metrics={null}
+        metrics={printMetrics}
       />
     </section>
   );

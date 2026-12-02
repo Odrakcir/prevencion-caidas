@@ -235,6 +235,47 @@ export function computeLumbarStability(rawPayload) {
   };
 }
 
+// Resume un arreglo crudo de filas de eventos_telemetria en promedios lumbares
+export function summarizeLumbarTelemetry(telemetryRows = []) {
+  if (!Array.isArray(telemetryRows) || telemetryRows.length === 0) {
+    return null;
+  }
+
+  let sumStability = 0;
+  let sumTilt = 0;
+  let sumAccel = 0;
+  let sumRms = 0;
+  let sumActivity = 0;
+  let sumGyro = 0;
+  let peakAccel = 0;
+  let alertsCount = 0;
+
+  telemetryRows.forEach((event) => {
+    const computed = computeLumbarStability(event?.datos_cinematicos);
+    sumStability += computed.stability;
+    sumTilt += computed.tilt;
+    sumAccel += computed.accelTotal;
+    sumRms += computed.rmsDynamic;
+    sumActivity += computed.activityPct;
+    sumGyro += computed.trunkGyro;
+    peakAccel = Math.max(peakAccel, computed.accelMax);
+    if (computed.isAlert) alertsCount += 1;
+  });
+
+  const count = telemetryRows.length;
+  return {
+    avgStability: Math.round(sumStability / count),
+    avgTilt: Number((sumTilt / count).toFixed(1)),
+    avgAccel: Number((sumAccel / count).toFixed(2)),
+    avgRms: Number((sumRms / count).toFixed(2)),
+    avgActivity: Math.round(sumActivity / count),
+    avgGyro: Number((sumGyro / count).toFixed(2)),
+    maxAccel: Number(peakAccel.toFixed(2)),
+    alertsCount,
+    totalSamples: count,
+  };
+}
+
 // Formatea un registro crudo de eventos_telemetria
 export function formatSingleEvent(event) {
   const metrics = computeLumbarStability(event?.datos_cinematicos);

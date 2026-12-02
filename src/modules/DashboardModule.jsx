@@ -4,6 +4,8 @@ import Button from "../components/common/Button";
 import RiskBadge from "../components/common/RiskBadge";
 import StabilityChart from "../components/dashboard/StabilityChart";
 import PrintModal from "../components/dashboard/PrintModal";
+import { fetchTelemetryBySessionIds } from "../services/sessionService";
+import { summarizeLumbarTelemetry } from "../hooks/useRealtimeStability";
 import { useState } from "react";
 
 export default function DashboardView({
@@ -23,6 +25,28 @@ export default function DashboardView({
   const [graphFilter, setGraphFilter] = useState("all");
   const [selectedGraphPoint, setSelectedGraphPoint] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printMetrics, setPrintMetrics] = useState(null);
+  const [loadingPrint, setLoadingPrint] = useState(false);
+
+  const handleOpenPrintModal = async () => {
+    const ids = userContext?.allSessionIds || [];
+    if (ids.length === 0 || !navigator.onLine) {
+      setPrintMetrics(null);
+      setShowPrintModal(true);
+      return;
+    }
+
+    setLoadingPrint(true);
+    try {
+      const telemetry = await fetchTelemetryBySessionIds(ids);
+      setPrintMetrics(summarizeLumbarTelemetry(telemetry));
+    } catch {
+      setPrintMetrics(null);
+    } finally {
+      setLoadingPrint(false);
+      setShowPrintModal(true);
+    }
+  };
 
   // Si el usuario tiene sesiones reales en Supabase, las conectamos al gráfico
   const activeChartSessionId =
@@ -103,9 +127,10 @@ export default function DashboardView({
             <Button
               variant="secondary"
               style={{ marginTop: "14px", fontSize: "15px" }}
-              onClick={() => setShowPrintModal(true)}
+              disabled={loadingPrint}
+              onClick={handleOpenPrintModal}
             >
-              Generar Ficha Imprimible
+              {loadingPrint ? "Preparando ficha..." : "Generar Ficha Imprimible"}
             </Button>
           </div>
         </div>
@@ -221,7 +246,7 @@ export default function DashboardView({
         risk={risk}
         hazards={hazards}
         contact={contact}
-        metrics={null}
+        metrics={printMetrics}
       />
     </section>
   );

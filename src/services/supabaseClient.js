@@ -8,3 +8,16 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+// Cliente efímero sin persistencia de sesión para que el administrador pueda
+// crear cuentas de participantes (solo adulto mayor) sin cerrar su propia sesión.
+export function createEphemeralAuthClient() {
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: "hogar-seguro-admin-provision",
+    },
+  });
+}

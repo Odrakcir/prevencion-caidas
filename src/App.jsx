@@ -108,7 +108,7 @@ export default function App() {
         return;
       }
 
-      const userId = activeSession.user.id;
+      const authUserId = activeSession.user.id;
       let profile = preloadedProfile;
 
       if (!profile) {
@@ -120,24 +120,26 @@ export default function App() {
           }
         }
         if (!profile) {
-          profile = getCachedUserProfile(userId);
+          profile = getCachedUserProfile(authUserId);
         }
       }
 
       if (profile) {
-        cacheUserProfile(userId, profile);
+        cacheUserProfile(authUserId, profile);
       }
 
       setUserProfile(profile);
-      const adminFlag = Boolean(profile?.is_admin);
+      const adminFlag = Boolean(profile?.is_admin === true);
       setIsAdmin(adminFlag);
 
       if (!adminFlag) {
+        // Si la cuenta fue vinculada por el admin, sus sesiones e historial están bajo profile.id_usuario
+        const effectiveUserId = profile?.id_usuario || authUserId;
         let ctx = null;
         if (navigator.onLine) {
           try {
-            ctx = await fetchUserLatestContext(userId);
-            cacheUserContext(userId, ctx);
+            ctx = await fetchUserLatestContext(effectiveUserId);
+            cacheUserContext(effectiveUserId, ctx);
           } catch (err) {
             console.warn(
               "No se pudo cargar el contexto desde Supabase; usando respaldo local:",
@@ -146,8 +148,9 @@ export default function App() {
           }
         }
         if (!ctx) {
-          ctx = getCachedUserContext(userId) || {
+          ctx = getCachedUserContext(effectiveUserId) || {
             latestSessionId: null,
+            isLatestSessionActive: false,
             allSessionIds: [],
             savedHazards: null,
             savedContact: null,
@@ -252,10 +255,11 @@ export default function App() {
         setSyncNotice(
           `Se ${totalSynced === 1 ? "sincronizó 1 registro guardado" : `sincronizaron ${totalSynced} registros guardados`} sin conexión.`,
         );
-        if (session?.user?.id && !isAdmin) {
+        const effectiveUserId = userProfile?.id_usuario || session?.user?.id;
+        if (effectiveUserId && !isAdmin) {
           try {
-            const updatedCtx = await fetchUserLatestContext(session.user.id);
-            cacheUserContext(session.user.id, updatedCtx);
+            const updatedCtx = await fetchUserLatestContext(effectiveUserId);
+            cacheUserContext(effectiveUserId, updatedCtx);
             setUserContext(updatedCtx);
           } catch {
             // Mantener el contexto en caché si falla la recarga
@@ -265,7 +269,7 @@ export default function App() {
     } finally {
       setSyncingOffline(false);
     }
-  }, [session?.user?.id, isAdmin]);
+  }, [userProfile?.id_usuario, session?.user?.id, isAdmin]);
 
   useEffect(() => {
     if (!pwa.isOnline || !session) return;
@@ -312,7 +316,7 @@ export default function App() {
   };
 
   const handleCompleteUserEvaluation = async () => {
-    const userId = session?.user?.id;
+    const userId = userProfile?.id_usuario || session?.user?.id;
     if (userId) {
       const evalPayload = {
         idUsuario: userId,
@@ -554,6 +558,7 @@ export default function App() {
               contact={contact}
               hazards={survey.hazards}
               userProfile={userProfile}
+              userContext={userContext}
               onReset={resetAll}
               onOfflineQueueChange={refreshPendingSyncCount}
             />

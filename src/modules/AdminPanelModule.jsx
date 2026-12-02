@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { getStyles } from "../styles/theme";
 import { useIsDesktop } from "../hooks/useDesktop";
 import PrintModal from "../components/dashboard/PrintModal";
+import PatientAccountModal from "../components/dashboard/PatientAccountModal";
 import Button from "../components/common/Button";
 import Header from "../components/common/Header";
 import StabilityChart from "../components/dashboard/StabilityChart";
@@ -9,7 +10,7 @@ import TelemetryPanel from "../components/dashboard/TelemetryPanel";
 import AdminRecommendationsAccordion from "../components/dashboard/AdminRecommendationsAccordion";
 import AdminSessionHistory from "../components/dashboard/AdminSessionHistory";
 import {
-  computeLumbarStability,
+  summarizeLumbarTelemetry,
   useRealtimeStability,
 } from "../hooks/useRealtimeStability";
 import { supabase } from "../services/supabaseClient";
@@ -66,6 +67,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
     apellidos: "",
   });
   const [showAddForm, setShowAddForm] = useState(false);
+  const [accountModalPatient, setAccountModalPatient] = useState(null);
 
   // Recomendaciones y peligros ambientales del participante seleccionado
   const [patientRecommendations, setPatientRecommendations] = useState([]);
@@ -196,7 +198,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
     const telemetry = await fetchTelemetryBySessionIds(sessionIds);
 
     // 2. Calculamos los promedios de telemetría (exclusivamente cinemática del nodo lumbar)
-    let metrics = {
+    const metrics = summarizeLumbarTelemetry(telemetry) || {
       avgStability: 0,
       avgTilt: 0,
       avgAccel: 0,
@@ -207,40 +209,6 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
       alertsCount: 0,
       totalSamples: 0,
     };
-    if (telemetry.length > 0) {
-      let sumStability = 0;
-      let sumTilt = 0;
-      let sumAccel = 0;
-      let sumRms = 0;
-      let sumActivity = 0;
-      let sumGyro = 0;
-      let peakAccel = 0;
-      let alertsCount = 0;
-
-      telemetry.forEach((event) => {
-        const computed = computeLumbarStability(event.datos_cinematicos);
-        sumStability += computed.stability;
-        sumTilt += computed.tilt;
-        sumAccel += computed.accelTotal;
-        sumRms += computed.rmsDynamic;
-        sumActivity += computed.activityPct;
-        sumGyro += computed.trunkGyro;
-        peakAccel = Math.max(peakAccel, computed.accelMax);
-        if (computed.isAlert) alertsCount += 1;
-      });
-
-      metrics = {
-        avgStability: Math.round(sumStability / telemetry.length),
-        avgTilt: Number((sumTilt / telemetry.length).toFixed(1)),
-        avgAccel: Number((sumAccel / telemetry.length).toFixed(2)),
-        avgRms: Number((sumRms / telemetry.length).toFixed(2)),
-        avgActivity: Math.round(sumActivity / telemetry.length),
-        avgGyro: Number((sumGyro / telemetry.length).toFixed(2)),
-        maxAccel: Number(peakAccel.toFixed(2)),
-        alertsCount,
-        totalSamples: telemetry.length,
-      };
-    }
 
     // 3. Buscamos el riesgo
     const riskLabel = getLastRisk(patient.id_usuario);
@@ -707,6 +675,14 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                         borderBottom: "1px solid #E5E7EB",
                       }}
                     >
+                      Cuenta de Acceso
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        borderBottom: "1px solid #E5E7EB",
+                      }}
+                    >
                       Riesgo Actual
                     </th>
                     <th
@@ -737,6 +713,40 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                         <td style={{ padding: "8px 12px", fontWeight: "500" }}>
                           {p.nombres} {p.apellidos}
                         </td>
+                        <td style={{ padding: "8px 12px" }}>
+                          {p.correo ? (
+                            <span
+                              style={{
+                                display: "inline-block",
+                                fontSize: "12px",
+                                fontWeight: "600",
+                                color: "#047857",
+                                backgroundColor: "#ECFDF5",
+                                border: "1px solid #A7F3D0",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                maxWidth: "200px",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                              title={p.correo}
+                            >
+                              {p.correo}
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                fontSize: "12px",
+                                color: "#64748B",
+                                fontStyle: "italic",
+                              }}
+                            >
+                              Sin correo
+                            </span>
+                          )}
+                        </td>
                         <td
                           style={{
                             padding: "8px 12px",
@@ -747,8 +757,15 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                           {riskLabel}
                         </td>
                         <td style={{ padding: "8px 12px" }}>
-                          <div style={{ display: "flex", gap: "8px" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "6px",
+                              flexWrap: "wrap",
+                            }}
+                          >
                             <button
+                              type="button"
                               onClick={() => onStartEvaluation(p.id_usuario)}
                               style={{
                                 padding: "4px 10px",
@@ -764,6 +781,23 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                               Evaluar
                             </button>
                             <button
+                              type="button"
+                              onClick={() => setAccountModalPatient(p)}
+                              style={{
+                                padding: "4px 10px",
+                                fontSize: "12px",
+                                backgroundColor: p.correo ? "#F0FDFA" : "#EFF6FF",
+                                color: p.correo ? "#0F766E" : "#1D4ED8",
+                                border: `1px solid ${p.correo ? "#99F6E4" : "#BFDBFE"}`,
+                                borderRadius: "4px",
+                                cursor: "pointer",
+                                fontWeight: "600",
+                              }}
+                            >
+                              {p.correo ? "Cuenta" : "Asignar correo"}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleGenerateReport(p)}
                               style={{
                                 padding: "4px 10px",
@@ -888,6 +922,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                   isConnected={activeSessionRealtime.isConnected}
                   isLoading={activeSessionRealtime.isLoading}
                   readingsCount={activeSessionRealtime.liveData.length}
+                  isTechnicalView={true}
                 />
               </div>
             ) : (
@@ -1104,6 +1139,7 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                 setSelectedGraphPoint={setSelectedGraphPoint}
                 hazards={patientHazards}
                 canExportHistoryPdf={true}
+                isTechnicalView={true}
                 isSessionActive={isViewingActiveSession}
                 showLivePanel={false}
                 externalRealtime={
@@ -1145,6 +1181,29 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
               hazards={reportData.hazards}
               contact={reportData.contact}
               metrics={reportData.metrics}
+            />
+          )}
+
+          {/* 7. MODAL DE ADMINISTRACIÓN DE CUENTA DEL PARTICIPANTE (SOLO ADULTO MAYOR) */}
+          {accountModalPatient && (
+            <PatientAccountModal
+              key={accountModalPatient.id_usuario}
+              patient={accountModalPatient}
+              onClose={() => setAccountModalPatient(null)}
+              onUpdated={(updatedPatient) => {
+                setPatients((prev) =>
+                  prev.map((item) =>
+                    item.id_usuario === updatedPatient.id_usuario
+                      ? { ...item, ...updatedPatient }
+                      : item,
+                  ),
+                );
+                setAccountModalPatient((prev) =>
+                  prev && prev.id_usuario === updatedPatient.id_usuario
+                    ? { ...prev, ...updatedPatient }
+                    : prev,
+                );
+              }}
             />
           )}
         </div>

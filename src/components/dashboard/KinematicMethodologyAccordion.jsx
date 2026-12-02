@@ -1,67 +1,20 @@
 import { useState } from "react";
 
-function Fraction({ top, bottom }) {
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        flexDirection: "column",
-        alignItems: "center",
-        verticalAlign: "middle",
-        margin: "0 4px",
-        lineHeight: 1.1,
-      }}
-    >
-      <span
-        style={{
-          borderBottom: "1.5px solid #0F172A",
-          padding: "0 5px 2px 5px",
-        }}
-      >
-        {top}
-      </span>
-      <span style={{ padding: "2px 5px 0 5px" }}>{bottom}</span>
-    </span>
-  );
-}
-
-export default function KinematicMethodologyAccordion({ sample = null }) {
+export default function KinematicMethodologyAccordion() {
   const [isOpen, setIsOpen] = useState(false);
 
-  const hasAuditValues =
-    sample &&
-    (sample.tilt !== undefined ||
-      sample.rmsDynamic !== undefined ||
-      sample.accelTotal !== undefined);
-
-  const formulaCardStyle = {
+  const cardStyle = {
     backgroundColor: "#F8FAFC",
     border: "1px solid #E2E8F0",
     borderRadius: "8px",
-    padding: "10px 12px",
+    padding: "11px 13px",
   };
 
-  const formulaMathStyle = {
-    display: "inline-flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "4px",
-    marginTop: "6px",
-    padding: "6px 12px",
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #CBD5E1",
-    borderRadius: "6px",
-    fontFamily: 'Georgia, "Times New Roman", Cambria, serif',
-    fontSize: "14.5px",
-    color: "#0F172A",
-    letterSpacing: "0.01em",
-  };
-
-  const explainStyle = {
-    margin: "6px 0 0 0",
-    fontSize: "12px",
-    color: "#475569",
-    lineHeight: "1.45",
+  const plainTextStyle = {
+    margin: "4px 0 0 0",
+    fontSize: "13.5px",
+    color: "#334155",
+    lineHeight: "1.55",
   };
 
   return (
@@ -85,20 +38,20 @@ export default function KinematicMethodologyAccordion({ sample = null }) {
           backgroundColor: isOpen ? "#F1F5F9" : "#FFFFFF",
           border: "1px solid #CBD5E1",
           borderRadius: "8px",
-          padding: "8px 12px",
+          padding: "10px 13px",
           cursor: "pointer",
-          fontSize: "13px",
+          fontSize: "13.5px",
           fontWeight: "700",
-          color: "#334155",
+          color: "#1E293B",
           textAlign: "left",
           transition: "background-color 0.15s ease",
         }}
       >
-        <span>📐 Metodología y Fórmulas Cinemáticas</span>
+        <span>💡 ¿Cómo medimos tu equilibrio?</span>
         <span
           aria-hidden="true"
           style={{
-            fontSize: "12px",
+            fontSize: "13px",
             color: "#64748B",
             transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
             transition: "transform 0.15s ease",
@@ -115,94 +68,39 @@ export default function KinematicMethodologyAccordion({ sample = null }) {
             backgroundColor: "#FFFFFF",
             border: "1px solid #E2E8F0",
             borderRadius: "10px",
-            padding: "12px 14px",
+            padding: "13px 14px",
             display: "flex",
             flexDirection: "column",
             gap: "10px",
           }}
         >
-          {/* 1. Aceleración Resultante */}
-          <div style={formulaCardStyle}>
+          <div style={cardStyle}>
             <div
-              style={{ fontSize: "12.5px", fontWeight: "800", color: "#0F172A" }}
+              style={{ fontSize: "13.5px", fontWeight: "800", color: "#0F172A" }}
             >
-              1. Aceleración Resultante del Tronco (|A|)
+              1. ¿Qué mide el cinturón?
             </div>
-            <div style={formulaMathStyle}>
-              <strong>|A|</strong>
-              <span>=</span>
-              <span style={{ display: "inline-flex", alignItems: "center" }}>
-                <span style={{ fontSize: "17px", lineHeight: 1 }}>√</span>
-                <span
-                  style={{
-                    borderTop: "1.5px solid #0F172A",
-                    padding: "1px 4px 0 3px",
-                  }}
-                >
-                  <em>a</em>
-                  <sub>x</sub>
-                  <sup>2</sup> + <em>a</em>
-                  <sub>y</sub>
-                  <sup>2</sup> + <em>a</em>
-                  <sub>z</sub>
-                  <sup>2</sup>
-                </span>
-              </span>
-            </div>
-            <p style={explainStyle}>
-              Combina las tres componentes del acelerómetro en el centro de masa
-              lumbar (L3–L5) para obtener la magnitud total en{" "}
-              <strong>m/s²</strong>.
+            <p style={plainTextStyle}>
+              El cinturón en tu cintura siente dos cosas simples mientras
+              caminas o descansas: <strong>cuánto inclinas el cuerpo</strong>{" "}
+              (hacia adelante o hacia los lados) y{" "}
+              <strong>qué tan suave o brusco es tu movimiento</strong>.
             </p>
           </div>
 
-          {/* 2. Inclinación Postural */}
-          <div style={formulaCardStyle}>
-            <div
-              style={{ fontSize: "12.5px", fontWeight: "800", color: "#0F172A" }}
-            >
-              2. Inclinación Postural del Tronco (θ)
-            </div>
-            <div style={formulaMathStyle}>
-              <strong>θ</strong>
-              <span>=</span>
-              <span>arccos</span>
-              <span style={{ fontSize: "19px", fontWeight: "300" }}>(</span>
-              <Fraction
-                top={
-                  <span>
-                    |<em>a</em>
-                    <sub>y</sub>|
-                  </span>
-                }
-                bottom={<span>|A|</span>}
-              />
-              <span style={{ fontSize: "19px", fontWeight: "300" }}>)</span>
-              <span>×</span>
-              <Fraction top={<span>180°</span>} bottom={<span>π</span>} />
-            </div>
-            <p style={explainStyle}>
-              Calcula cuántos grados se desvía el tronco respecto al eje
-              vertical de gravedad (<em>a</em>
-              <sub>y</sub>). El cociente se limita al rango [-1, 1] para evitar
-              errores numéricos.
-            </p>
-          </div>
-
-          {/* 3. Criterio de Clasificación */}
-          <div style={formulaCardStyle}>
+          <div style={cardStyle}>
             <div
               style={{
-                fontSize: "12.5px",
+                fontSize: "13.5px",
                 fontWeight: "800",
                 color: "#0F172A",
                 marginBottom: "8px",
               }}
             >
-              3. Criterio de Clasificación del Índice de Estabilidad
+              2. ¿Qué significa cada color?
             </div>
             <div
-              style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+              style={{ display: "flex", flexDirection: "column", gap: "7px" }}
             >
               <div
                 style={{
@@ -210,19 +108,17 @@ export default function KinematicMethodologyAccordion({ sample = null }) {
                   border: "1px solid #A7F3D0",
                   borderLeft: "4px solid #059669",
                   borderRadius: "6px",
-                  padding: "7px 10px",
-                  fontSize: "12px",
+                  padding: "8px 11px",
+                  fontSize: "13px",
                   color: "#065F46",
+                  lineHeight: "1.45",
                 }}
               >
                 <div style={{ fontWeight: "800" }}>
-                  Estable (80% – 100%) · Sin alerta
+                  Verde · Estable (80% a 100%)
                 </div>
                 <div style={{ color: "#1E293B", marginTop: "2px" }}>
-                  <strong>100% (Reposo):</strong> θ ≤ 10° y RMS &lt; 0.5 m/s²
-                  {" · "}
-                  <strong>90% (Marcha controlada):</strong> θ ≤ 20° y RMS ≤ 2.2
-                  m/s²
+                  Tu cuerpo va derecho y tus pasos son firmes y controlados.
                 </div>
               </div>
 
@@ -232,18 +128,19 @@ export default function KinematicMethodologyAccordion({ sample = null }) {
                   border: "1px solid #FDE68A",
                   borderLeft: "4px solid #D97706",
                   borderRadius: "6px",
-                  padding: "7px 10px",
-                  fontSize: "12px",
+                  padding: "8px 11px",
+                  fontSize: "13px",
                   color: "#92400E",
+                  lineHeight: "1.45",
                 }}
               >
                 <div style={{ fontWeight: "800" }}>
-                  Precaución (50% – 79%) · Observación preventiva (no suma
-                  alerta)
+                  Naranja · Precaución (60%) — Solo observación
                 </div>
                 <div style={{ color: "#1E293B", marginTop: "2px" }}>
-                  <strong>60% (Balanceo de tronco):</strong> 20° &lt; θ ≤ 35° o
-                  2.2 &lt; RMS ≤ 3.5 m/s²
+                  Notamos un pequeño balanceo o inclinación mayor al caminar. Es
+                  solo un aviso suave para caminar con calma;{" "}
+                  <strong>no cuenta como alerta</strong>.
                 </div>
               </div>
 
@@ -253,61 +150,23 @@ export default function KinematicMethodologyAccordion({ sample = null }) {
                   border: "1px solid #FECACA",
                   borderLeft: "4px solid #EF4444",
                   borderRadius: "6px",
-                  padding: "7px 10px",
-                  fontSize: "12px",
+                  padding: "8px 11px",
+                  fontSize: "13px",
                   color: "#991B1B",
+                  lineHeight: "1.45",
                 }}
               >
                 <div style={{ fontWeight: "800" }}>
-                  Alerta Preventiva (&lt; 50%) · Registra evento de alerta
+                  Rojo · Alerta Preventiva (20%)
                 </div>
                 <div style={{ color: "#1E293B", marginTop: "2px" }}>
-                  <strong>20% (Pérdida momentánea de equilibrio):</strong> θ
-                  &gt; 35° o RMS &gt; 3.5 m/s²
+                  Hubo una inclinación muy marcada o un movimiento brusco que
+                  podría hacerte perder el equilibrio momentáneamente. Conviene
+                  revisar si había un obstáculo o poca luz.
                 </div>
               </div>
             </div>
           </div>
-
-          {hasAuditValues && (
-            <div
-              style={{
-                padding: "8px 10px",
-                backgroundColor: "#F1F5F9",
-                borderRadius: "6px",
-                fontSize: "12px",
-                color: "#334155",
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "12px",
-                alignItems: "center",
-              }}
-            >
-              <strong>Auditoría de esta lectura:</strong>
-              {sample.accelTotal !== undefined && (
-                <span>
-                  |A| ={" "}
-                  <strong>{Number(sample.accelTotal).toFixed(2)} m/s²</strong>
-                </span>
-              )}
-              {sample.tilt !== undefined && (
-                <span>
-                  θ = <strong>{sample.tilt}°</strong>
-                </span>
-              )}
-              {sample.rmsDynamic !== undefined && (
-                <span>
-                  RMS ={" "}
-                  <strong>{Number(sample.rmsDynamic).toFixed(2)} m/s²</strong>
-                </span>
-              )}
-              {sample.stability !== undefined && (
-                <span>
-                  Índice resultante = <strong>{sample.stability}%</strong>
-                </span>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>

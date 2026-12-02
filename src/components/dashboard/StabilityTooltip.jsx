@@ -1,7 +1,49 @@
 import { useIsDesktop } from "../../hooks/useDesktop";
 import KinematicMethodologyAccordion from "./KinematicMethodologyAccordion";
 
-export default function StabilityTooltip({ point, isHistoryMode }) {
+function describeTilt(tilt) {
+  const t = Number(tilt) || 0;
+  if (t <= 10) return "Postura erguida";
+  if (t <= 20) return "Inclinación normal al caminar";
+  if (t <= 35) return "Inclinación notoria";
+  return "Inclinación muy marcada";
+}
+
+function describeMovement(rms) {
+  const r = Number(rms) || 0;
+  if (r < 0.5) return "En reposo / muy suave";
+  if (r <= 2.2) return "Paso firme y controlado";
+  if (r <= 3.5) return "Movimiento algo agitado";
+  return "Movimiento brusco";
+}
+
+function describeTurn(gyro) {
+  const g = Number(gyro) || 0;
+  if (g < 0.4) return "Giro suave";
+  if (g < 1.1) return "Giro moderado";
+  return "Giro rápido";
+}
+
+function describeActivity(pct) {
+  const p = Number(pct) || 0;
+  if (p < 20) return "En descanso";
+  if (p < 65) return "Movimiento moderado";
+  return "Caminata activa";
+}
+
+function describeStateFriendly(point) {
+  const s = Number(point?.stability);
+  if (s >= 95) return "Muy estable (en reposo)";
+  if (s >= 80) return "Caminata estable y segura";
+  if (s >= 50) return "Leve balanceo al caminar";
+  return "Pérdida momentánea de equilibrio";
+}
+
+export default function StabilityTooltip({
+  point,
+  isHistoryMode,
+  isTechnicalView = false,
+}) {
   const isDesktop = useIsDesktop();
 
   if (!point) {
@@ -12,14 +54,14 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           backgroundColor: "#F8FAFC",
           borderRadius: "10px",
           border: "1px dashed #CBD5E1",
-          fontSize: "14px",
-          color: "#64748B",
+          fontSize: "14.5px",
+          color: "#475569",
           textAlign: "center",
         }}
       >
         {isHistoryMode
-          ? "Selecciona cualquier barra diaria del gráfico para inspeccionar el resumen del día."
-          : "Selecciona cualquier punto del gráfico para ver los valores exactos del sensor lumbar."}
+          ? "Toca cualquier barra del gráfico para ver el resumen de ese día."
+          : "Toca cualquier punto del gráfico para ver el detalle de ese momento."}
       </div>
     );
   }
@@ -55,17 +97,25 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
 
   const metricLabelStyle = {
     fontSize: "11.5px",
-    fontWeight: "600",
+    fontWeight: "700",
     color: "#64748B",
     textTransform: "uppercase",
     letterSpacing: "0.02em",
-    marginBottom: "2px",
+    marginBottom: "3px",
   };
 
   const metricValueStyle = {
     fontSize: "16px",
     fontWeight: "800",
     color: "#0F172A",
+    lineHeight: "1.25",
+  };
+
+  const metricHintStyle = {
+    fontSize: "12px",
+    color: "#475569",
+    marginTop: "3px",
+    lineHeight: "1.35",
   };
 
   return (
@@ -99,7 +149,11 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
               display: "block",
             }}
           >
-            {isHistoryMode ? "Resumen del Día" : "Lectura del Sensor Lumbar"}
+            {isHistoryMode
+              ? "Resumen del Día"
+              : isTechnicalView
+                ? "Lectura del Sensor Lumbar"
+                : "Detalle de tu Equilibrio"}
           </span>
           <strong style={{ fontSize: "17px", color: "#0F172A" }}>
             {displayTime}
@@ -110,13 +164,13 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           style={{
             backgroundColor: accentColor,
             color: "#FFFFFF",
-            padding: "4px 12px",
+            padding: "5px 13px",
             borderRadius: "999px",
-            fontSize: "13.5px",
+            fontSize: "14px",
             fontWeight: "700",
           }}
         >
-          Estabilidad: {point.stability}%
+          {isTechnicalView ? "Estabilidad" : "Equilibrio"}: {point.stability}%
         </span>
       </div>
 
@@ -125,7 +179,7 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           style={{
             margin: "0 0 12px 0",
             color: "#991B1B",
-            fontSize: "14px",
+            fontSize: "14.5px",
             fontWeight: "700",
           }}
         >
@@ -142,7 +196,7 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
             alignItems: "center",
             gap: "6px",
             margin: "0 0 12px 0",
-            padding: "5px 11px",
+            padding: "6px 12px",
             borderRadius: "8px",
             backgroundColor: "#FEF3C7",
             border: "1px solid #F59E0B",
@@ -166,13 +220,16 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           }}
         >
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Mínima del Día</div>
+            <div style={metricLabelStyle}>Equilibrio Mínimo del Día</div>
             <div style={metricValueStyle}>
               {point.minStability !== undefined ? `${point.minStability}%` : "—"}
             </div>
+            <div style={metricHintStyle}>Punto más bajo registrado</div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Eventos de Alerta</div>
+            <div style={metricLabelStyle}>
+              {isTechnicalView ? "Eventos de Alerta" : "Alertas Preventivas"}
+            </div>
             <div
               style={{
                 ...metricValueStyle,
@@ -181,37 +238,62 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
             >
               {point.alertsCount ?? 0}
             </div>
+            <div style={metricHintStyle}>
+              {(point.alertsCount || 0) === 0
+                ? "Día sin alertas"
+                : "Momentos a revisar"}
+            </div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Inclinación Prom. (θ)</div>
+            <div style={metricLabelStyle}>
+              {isTechnicalView
+                ? "Inclinación Prom. (θ)"
+                : "Inclinación del Cuerpo"}
+            </div>
             <div style={metricValueStyle}>
               {point.tilt !== "-" && point.tilt !== undefined
                 ? `${point.tilt}°`
                 : "—"}
             </div>
+            <div style={metricHintStyle}>{describeTilt(point.tilt)}</div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>RMS Dinámico Prom.</div>
+            <div style={metricLabelStyle}>
+              {isTechnicalView
+                ? "RMS Dinámico Prom."
+                : "Intensidad del Movimiento"}
+            </div>
             <div style={metricValueStyle}>
-              {point.rmsDynamic !== undefined
-                ? `${Number(point.rmsDynamic).toFixed(2)} m/s²`
-                : "—"}
+              {isTechnicalView
+                ? point.rmsDynamic !== undefined
+                  ? `${Number(point.rmsDynamic).toFixed(2)} m/s²`
+                  : "—"
+                : describeMovement(point.rmsDynamic)}
+            </div>
+            <div style={metricHintStyle}>
+              {isTechnicalView
+                ? describeMovement(point.rmsDynamic)
+                : "Ritmo promedio del día"}
             </div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Actividad de Marcha</div>
+            <div style={metricLabelStyle}>Actividad al Caminar</div>
             <div style={metricValueStyle}>
               {point.activityPct !== undefined ? `${point.activityPct}%` : "—"}
             </div>
+            <div style={metricHintStyle}>
+              {describeActivity(point.activityPct)}
+            </div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Sesiones / Lecturas</div>
+            <div style={metricLabelStyle}>Sesiones / Mediciones</div>
             <div style={metricValueStyle}>
               {point.sessionsCount || 1} / {point.sampleCount || 1}
             </div>
+            <div style={metricHintStyle}>Registros guardados ese día</div>
           </div>
         </div>
-      ) : (
+      ) : isTechnicalView ? (
         <div
           style={{
             display: "grid",
@@ -222,41 +304,94 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           }}
         >
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Inclinación Tronco (θ)</div>
+            <div style={metricLabelStyle}>Inclinación del Cuerpo (θ)</div>
             <div style={metricValueStyle}>{point.tilt ?? 0}°</div>
+            <div style={metricHintStyle}>{describeTilt(point.tilt)}</div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>RMS Dinámico</div>
+            <div style={metricLabelStyle}>Intensidad de Movimiento (RMS)</div>
             <div style={metricValueStyle}>
               {Number(point.rmsDynamic ?? 0).toFixed(2)} m/s²
+            </div>
+            <div style={metricHintStyle}>
+              {describeMovement(point.rmsDynamic)}
             </div>
           </div>
           <div style={metricBoxStyle}>
             <div style={metricLabelStyle}>Actividad de Marcha</div>
             <div style={metricValueStyle}>{point.activityPct ?? 0}%</div>
+            <div style={metricHintStyle}>
+              {describeActivity(point.activityPct)}
+            </div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Rotación de Tronco</div>
+            <div style={metricLabelStyle}>Giro de Cintura</div>
             <div style={metricValueStyle}>
               {Number(point.trunkGyro ?? 0).toFixed(2)} rad/s
             </div>
+            <div style={metricHintStyle}>{describeTurn(point.trunkGyro)}</div>
           </div>
           <div style={metricBoxStyle}>
             <div style={metricLabelStyle}>Aceleración Pico</div>
             <div style={metricValueStyle}>
               {Number(point.accelMax ?? 0).toFixed(2)} m/s²
             </div>
+            <div style={metricHintStyle}>Impulso máximo del tramo</div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Estado Cinemático</div>
+            <div style={metricLabelStyle}>Estado del Equilibrio</div>
             <div style={{ ...metricValueStyle, fontSize: "14px" }}>
-              {point.stateLabel || point.label || "—"}
+              {point.stateLabel || describeStateFriendly(point)}
             </div>
+          </div>
+        </div>
+      ) : (
+        /* Vista simplificada para personas mayores de 65+ años */
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: isDesktop
+              ? "repeat(2, 1fr)"
+              : "repeat(1, 1fr)",
+            gap: "10px",
+          }}
+        >
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>¿Cómo estuvo tu equilibrio?</div>
+            <div style={{ ...metricValueStyle, fontSize: "16px" }}>
+              {describeStateFriendly(point)}
+            </div>
+            <div style={metricHintStyle}>
+              Resultado general de este momento
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>Postura e Inclinación</div>
+            <div style={metricValueStyle}>{describeTilt(point.tilt)}</div>
+            <div style={metricHintStyle}>
+              Inclinación medida: {point.tilt ?? 0}°
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>Suavidad del Paso</div>
+            <div style={metricValueStyle}>
+              {describeMovement(point.rmsDynamic)}
+            </div>
+            <div style={metricHintStyle}>
+              Giro del cuerpo: {describeTurn(point.trunkGyro).toLowerCase()}
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>Nivel de Actividad</div>
+            <div style={metricValueStyle}>
+              {describeActivity(point.activityPct)} ({point.activityPct ?? 0}%)
+            </div>
+            <div style={metricHintStyle}>Movimiento detectado en tu cintura</div>
           </div>
         </div>
       )}
 
-      {!isHistoryMode && <KinematicMethodologyAccordion sample={point} />}
+      {!isHistoryMode && <KinematicMethodologyAccordion />}
     </div>
   );
 }
