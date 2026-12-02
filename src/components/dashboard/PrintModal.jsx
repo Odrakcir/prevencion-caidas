@@ -49,7 +49,8 @@ export default function PrintModal({
       (metrics.avgStability > 0 ||
         metrics.avgTilt > 0 ||
         metrics.avgAccel > 0 ||
-        metrics.avgCadence > 0),
+        metrics.avgRms > 0 ||
+        metrics.avgActivity > 0),
   );
 
   const participantName = patient
@@ -414,7 +415,7 @@ export default function PrintModal({
             )}
           </div>
 
-          {/* 4. TELEMETRÍA (Solo si existen sesiones registradas) */}
+          {/* 4. TELEMETRÍA LUMBAR (Solo si existen sesiones registradas) */}
           <div className="keep-together" style={{ marginBottom: "24px" }}>
             <h2
               style={{
@@ -426,55 +427,145 @@ export default function PrintModal({
                 margin: "0 0 14px 0",
               }}
             >
-              Resumen de Telemetría de Marcha
+              Resumen de Telemetría Lumbar (Nodo de Cintura L3–L5)
             </h2>
 
             {hasTelemetryMetrics ? (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: isDesktop
-                    ? "repeat(4, 1fr)"
-                    : "repeat(2, 1fr)",
-                  gap: "12px",
-                  backgroundColor: "#F8FAFC",
-                  padding: "14px",
-                  borderRadius: "10px",
-                  border: "1px solid #E2E8F0",
-                }}
-              >
-                <div>
-                  <p style={{ margin: 0, fontSize: "12.5px", color: "#475569", fontWeight: "700" }}>
-                    ESTABILIDAD PROM.
-                  </p>
-                  <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                    {metrics.avgStability}%
-                  </strong>
+              <div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: isDesktop
+                      ? "repeat(3, 1fr)"
+                      : "repeat(2, 1fr)",
+                    gap: "12px",
+                    backgroundColor: "#F8FAFC",
+                    padding: "14px",
+                    borderRadius: "10px",
+                    border: "1px solid #E2E8F0",
+                  }}
+                >
+                  <div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "#475569",
+                        fontWeight: "700",
+                      }}
+                    >
+                      ESTABILIDAD PROM.
+                    </p>
+                    <strong
+                      style={{
+                        fontSize: "20px",
+                        color:
+                          metrics.avgStability >= 80
+                            ? "#059669"
+                            : metrics.avgStability >= 50
+                              ? "#D97706"
+                              : "#DC2626",
+                      }}
+                    >
+                      {metrics.avgStability}%
+                    </strong>
+                  </div>
+                  <div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "#475569",
+                        fontWeight: "700",
+                      }}
+                    >
+                      INCLINACIÓN TRONCO (θ)
+                    </p>
+                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
+                      {metrics.avgTilt}°
+                    </strong>
+                  </div>
+                  <div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "#475569",
+                        fontWeight: "700",
+                      }}
+                    >
+                      RMS DINÁMICO PROM.
+                    </p>
+                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
+                      {Number(metrics.avgRms ?? 0).toFixed(2)} m/s²
+                    </strong>
+                  </div>
+                  <div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "#475569",
+                        fontWeight: "700",
+                      }}
+                    >
+                      ACTIVIDAD DE MARCHA
+                    </p>
+                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
+                      {metrics.avgActivity ?? 0}%
+                    </strong>
+                  </div>
+                  <div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "#475569",
+                        fontWeight: "700",
+                      }}
+                    >
+                      ROTACIÓN TRONCO PROM.
+                    </p>
+                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
+                      {Number(metrics.avgGyro ?? 0).toFixed(2)} rad/s
+                    </strong>
+                  </div>
+                  <div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "#475569",
+                        fontWeight: "700",
+                      }}
+                    >
+                      ACELERACIÓN PICO MÁX.
+                    </p>
+                    <strong style={{ fontSize: "20px", color: "#0F766E" }}>
+                      {Number(metrics.maxAccel ?? metrics.avgAccel ?? 0).toFixed(
+                        2,
+                      )}{" "}
+                      m/s²
+                    </strong>
+                  </div>
                 </div>
-                <div>
-                  <p style={{ margin: 0, fontSize: "12.5px", color: "#475569", fontWeight: "700" }}>
-                    INCLINACIÓN PROM.
-                  </p>
-                  <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                    {metrics.avgTilt}°
-                  </strong>
-                </div>
-                <div>
-                  <p style={{ margin: 0, fontSize: "12.5px", color: "#475569", fontWeight: "700" }}>
-                    ACELERACIÓN MEDIA
-                  </p>
-                  <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                    {metrics.avgAccel} G
-                  </strong>
-                </div>
-                <div>
-                  <p style={{ margin: 0, fontSize: "12.5px", color: "#475569", fontWeight: "700" }}>
-                    CADENCIA PROM.
-                  </p>
-                  <strong style={{ fontSize: "20px", color: "#0F766E" }}>
-                    {metrics.avgCadence} p/min
-                  </strong>
-                </div>
+                <p
+                  style={{
+                    margin: "8px 0 0 0",
+                    fontSize: "12px",
+                    color: "#64748B",
+                  }}
+                >
+                  Instrumentación exclusiva de cintura (ESP32 + MPU6050 ·
+                  v3.1-mvp-cintura)
+                  {metrics.totalSamples
+                    ? ` · ${metrics.totalSamples} lecturas analizadas`
+                    : ""}
+                  {typeof metrics.alertsCount === "number"
+                    ? ` · ${metrics.alertsCount} ${metrics.alertsCount === 1 ? "alerta de inestabilidad" : "alertas de inestabilidad"}`
+                    : ""}
+                  .
+                </p>
               </div>
             ) : (
               <div
@@ -487,9 +578,9 @@ export default function PrintModal({
                   color: "#475569",
                 }}
               >
-                Sin sesiones de sensores registradas aún. Cuando se realice una
-                prueba con el dispositivo de marcha, los promedios aparecerán en
-                esta sección.
+                Sin sesiones del sensor lumbar registradas aún. Cuando se
+                realice una prueba con el nodo de cintura, los promedios
+                aparecerán en esta sección.
               </div>
             )}
           </div>

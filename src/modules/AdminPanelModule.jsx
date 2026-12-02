@@ -5,8 +5,13 @@ import PrintModal from "../components/dashboard/PrintModal";
 import Button from "../components/common/Button";
 import Header from "../components/common/Header";
 import StabilityChart from "../components/dashboard/StabilityChart";
+import TelemetryPanel from "../components/dashboard/TelemetryPanel";
 import AdminRecommendationsAccordion from "../components/dashboard/AdminRecommendationsAccordion";
 import AdminSessionHistory from "../components/dashboard/AdminSessionHistory";
+import {
+  computeLumbarStability,
+  useRealtimeStability,
+} from "../hooks/useRealtimeStability";
 import { supabase } from "../services/supabaseClient";
 import {
   startSession,
@@ -190,39 +195,50 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
     const sessionIds = patientSessions.map((s) => s.id_sesion);
     const telemetry = await fetchTelemetryBySessionIds(sessionIds);
 
-    // 2. Calculamos los promedios de telemetría
-    let metrics = { avgStability: 0, avgTilt: 0, avgAccel: 0, avgCadence: 0 };
+    // 2. Calculamos los promedios de telemetría (exclusivamente cinemática del nodo lumbar)
+    let metrics = {
+      avgStability: 0,
+      avgTilt: 0,
+      avgAccel: 0,
+      avgRms: 0,
+      avgActivity: 0,
+      avgGyro: 0,
+      maxAccel: 0,
+      alertsCount: 0,
+      totalSamples: 0,
+    };
     if (telemetry.length > 0) {
-      let sumStability = 0,
-        sumTilt = 0,
-        sumAccel = 0,
-        sumCadence = 0;
+      let sumStability = 0;
+      let sumTilt = 0;
+      let sumAccel = 0;
+      let sumRms = 0;
+      let sumActivity = 0;
+      let sumGyro = 0;
+      let peakAccel = 0;
+      let alertsCount = 0;
+
       telemetry.forEach((event) => {
-        const data =
-          typeof event.datos_cinematicos === "string"
-            ? JSON.parse(event.datos_cinematicos)
-            : event.datos_cinematicos;
-        sumTilt +=
-          Math.acos(
-            (data.az || 9.8) /
-              Math.sqrt(
-                (data.ax || 0) ** 2 +
-                  (data.ay || 0) ** 2 +
-                  (data.az || 9.8) ** 2,
-              ),
-          ) *
-          (180 / Math.PI);
-        sumAccel += Math.sqrt(
-          (data.ax || 0) ** 2 + (data.ay || 0) ** 2 + (data.az || 9.8) ** 2,
-        );
-        sumCadence += data.cadencia || 0;
-        sumStability += data.estado_pie === "apoyado" ? 95 : 85;
+        const computed = computeLumbarStability(event.datos_cinematicos);
+        sumStability += computed.stability;
+        sumTilt += computed.tilt;
+        sumAccel += computed.accelTotal;
+        sumRms += computed.rmsDynamic;
+        sumActivity += computed.activityPct;
+        sumGyro += computed.trunkGyro;
+        peakAccel = Math.max(peakAccel, computed.accelMax);
+        if (computed.isAlert) alertsCount += 1;
       });
+
       metrics = {
         avgStability: Math.round(sumStability / telemetry.length),
-        avgTilt: Math.round(sumTilt / telemetry.length),
+        avgTilt: Number((sumTilt / telemetry.length).toFixed(1)),
         avgAccel: Number((sumAccel / telemetry.length).toFixed(2)),
-        avgCadence: Math.round(sumCadence / telemetry.length),
+        avgRms: Number((sumRms / telemetry.length).toFixed(2)),
+        avgActivity: Math.round(sumActivity / telemetry.length),
+        avgGyro: Number((sumGyro / telemetry.length).toFixed(2)),
+        maxAccel: Number(peakAccel.toFixed(2)),
+        alertsCount,
+        totalSamples: telemetry.length,
       };
     }
 
@@ -284,6 +300,9 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
       const newSession = await startSession(selectedPatientId);
       setActiveSessionId(newSession.id_sesion);
       setGraphSessionId(newSession.id_sesion);
+      setViewMode("live");
+      setGraphFilter("all");
+      setSelectedGraphPoint(null);
 
       const success = await sendCommandToESP32(
         esp32Ip,
@@ -400,6 +419,26 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
     viewMode === "history"
       ? allSessionIds.length > 0
       : Boolean(activeSessionId || graphSessionId);
+
+  // Suscripción en tiempo real exclusivamente mientras exista una prueba activa ("Iniciar Prueba")
+  const activeSessionRealtime = useRealtimeStability(
+    activeSessionId,
+    false,
+    Boolean(activeSessionId),
+  );
+  const activeLatestReading =
+    activeSessionRealtime.liveData.length > 0
+      ? activeSessionRealtime.liveData[
+          activeSessionRealtime.liveData.length - 1
+        ]
+      : null;
+
+  const currentLiveSessionId = graphSessionId || activeSessionId;
+  const isViewingActiveSession = Boolean(
+    viewMode === "live" &&
+      activeSessionId &&
+      currentLiveSessionId === activeSessionId,
+  );
 
   const handleChangeViewMode = (mode) => {
     setViewMode(mode);
@@ -760,55 +799,96 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
               Control de Sesión de Prueba
             </h3>
             {activeSessionId ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "12px",
-                  backgroundColor: "#FEF2F2",
-                  border: "1px solid #FECACA",
-                  padding: "16px",
-                  borderRadius: "10px",
-                }}
-              >
-                <div>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "15px",
-                      fontWeight: "700",
-                      color: "#991B1B",
-                    }}
-                  >
-                    Sesión en curso
-                  </p>
-                  <p
-                    style={{
-                      margin: "4px 0 0 0",
-                      fontSize: "13.5px",
-                      color: "#7F1D1D",
-                    }}
-                  >
-                    Transmitiendo telemetría desde el sensor en {esp32Ip}.
-                  </p>
-                </div>
-                <Button
-                  variant="primary"
-                  onClick={handleEnd}
-                  disabled={loading}
+              <div>
+                <div
                   style={{
-                    backgroundColor: "#DC2626",
-                    width: isDesktop ? "auto" : "100%",
-                    minHeight: "42px",
-                    padding: "8px 18px",
-                    fontSize: "14.5px",
-                    margin: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "12px",
+                    backgroundColor: "#FEF2F2",
+                    border: "1px solid #FECACA",
+                    padding: "16px",
+                    borderRadius: "10px",
+                    marginBottom: "14px",
                   }}
                 >
-                  Finalizar Prueba
-                </Button>
+                  <div>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "15px",
+                          fontWeight: "700",
+                          color: "#991B1B",
+                        }}
+                      >
+                        Sesión en curso
+                      </p>
+                      {activeSessionRealtime.isConnected && (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            fontSize: "11.5px",
+                            fontWeight: "700",
+                            backgroundColor: "#ECFDF5",
+                            color: "#047857",
+                            border: "1px solid #A7F3D0",
+                            padding: "2px 9px",
+                            borderRadius: "999px",
+                            letterSpacing: "0.03em",
+                          }}
+                        >
+                          <span className="live-pulse-dot" />
+                          EN VIVO
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      style={{
+                        margin: "4px 0 0 0",
+                        fontSize: "13.5px",
+                        color: "#7F1D1D",
+                      }}
+                    >
+                      Recibiendo telemetría en tiempo real desde el sensor
+                      lumbar en {esp32Ip}.
+                    </p>
+                  </div>
+                  <Button
+                    variant="primary"
+                    onClick={handleEnd}
+                    disabled={loading}
+                    style={{
+                      backgroundColor: "#DC2626",
+                      width: isDesktop ? "auto" : "100%",
+                      minHeight: "42px",
+                      padding: "8px 18px",
+                      fontSize: "14.5px",
+                      margin: 0,
+                    }}
+                  >
+                    Finalizar Prueba
+                  </Button>
+                </div>
+
+                {/* Panel de métricas en vivo mientras llegan lecturas del sensor a Supabase */}
+                <TelemetryPanel
+                  latestReading={activeLatestReading}
+                  isConnected={activeSessionRealtime.isConnected}
+                  isLoading={activeSessionRealtime.isLoading}
+                  readingsCount={activeSessionRealtime.liveData.length}
+                />
               </div>
             ) : (
               <div
@@ -1024,6 +1104,11 @@ export default function AdminPanelModule({ onExit, onStartEvaluation }) {
                 setSelectedGraphPoint={setSelectedGraphPoint}
                 hazards={patientHazards}
                 canExportHistoryPdf={true}
+                isSessionActive={isViewingActiveSession}
+                showLivePanel={false}
+                externalRealtime={
+                  isViewingActiveSession ? activeSessionRealtime : null
+                }
                 patient={
                   patients.find((p) => p.id_usuario === selectedPatientId) ||
                   null

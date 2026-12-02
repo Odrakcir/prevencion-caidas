@@ -2,8 +2,13 @@ import { useState, useEffect } from "react";
 import { supabase } from "../services/supabaseClient";
 import { fetchTelemetryBySessionIds } from "../services/sessionService";
 
-// Recibe sessionIds (string o arreglo) y opcionalmente isHistoryMode
-export function useRealtimeStability(sessionIds, isHistoryMode = false) {
+// Recibe sessionIds (string o arreglo), opcionalmente isHistoryMode y enableRealtime
+// Solo abre suscripción Realtime cuando enableRealtime es true (sesión activa en curso)
+export function useRealtimeStability(
+  sessionIds,
+  isHistoryMode = false,
+  enableRealtime = false,
+) {
   const [liveData, setLiveData] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -45,8 +50,8 @@ export function useRealtimeStability(sessionIds, isHistoryMode = false) {
 
     loadHistory();
 
-    // Solo nos suscribimos en tiempo real cuando estamos viendo 1 sesión en modo en vivo
-    if (!isHistoryMode && ids.length === 1) {
+    // Solo nos suscribimos en tiempo real cuando existe una prueba activa en curso (enableRealtime)
+    if (!isHistoryMode && enableRealtime && ids.length === 1) {
       const channel = supabase
         .channel(`sesion-${ids[0]}`)
         .on(
@@ -59,7 +64,10 @@ export function useRealtimeStability(sessionIds, isHistoryMode = false) {
           },
           (payload) => {
             const newEvent = formatSingleEvent(payload.new);
-            setLiveData((prev) => [...prev, newEvent]);
+            setLiveData((prev) => {
+              if (prev.some((item) => item.id === newEvent.id)) return prev;
+              return [...prev, newEvent];
+            });
           },
         )
         .subscribe((status) => {
@@ -76,22 +84,145 @@ export function useRealtimeStability(sessionIds, isHistoryMode = false) {
     return () => {
       isMounted = false;
     };
-  }, [idsKey, isHistoryMode]);
+  }, [idsKey, isHistoryMode, enableRealtime]);
 
   return { liveData, isConnected, isLoading };
 }
 
-// Formatea un registro crudo de eventos_telemetria
-function formatSingleEvent(event) {
-  let data = {};
-  try {
-    data =
-      typeof event.datos_cinematicos === "string"
-        ? JSON.parse(event.datos_cinematicos)
-        : event.datos_cinematicos || {};
-  } catch {
-    data = {};
+// Convierte de forma segura un campo numérico del payload (sin advertencias ni NaN)
+function toSafeNumber(value, fallback = 0) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+// Parsea el payload cinemático ignorando de forma segura campos plantares heredados
+// (fsr_muestras, n_apoyo, estado_pie, cadencia, presion_max_intervalo, BLE)
+export function parseKinematicPayload(rawPayload) {
+  if (!rawPayload) return {};
+  if (typeof rawPayload === "string") {
+    try {
+      const parsed = JSON.parse(rawPayload);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
   }
+  return typeof rawPayload === "object" ? rawPayload : {};
+}
+
+// Calcula la estabilidad exclusivamente mediante cinemática del tronco (nodo cintura L3-L5, fw v3.1-mvp-cintura)
+export function computeLumbarStability(rawPayload) {
+  const data = parseKinematicPayload(rawPayload);
+
+  const ax = toSafeNumber(data.ax, 0);
+  const ay =
+    data.ay !== undefined && data.ay !== null
+      ? toSafeNumber(data.ay, 9.81)
+      : 9.81;
+  const az = toSafeNumber(data.az, 0);
+
+  // 1. Magnitud de Aceleración Total |A| = sqrt(ax^2 + ay^2 + az^2)
+  // Utiliza aceleracion_total provista por el payload si es válida (> 0), o la calcula con ax, ay, az
+  const computedMagnitude = Math.sqrt(ax * ax + ay * ay + az * az);
+  const payloadAccelTotal = toSafeNumber(data.aceleracion_total, NaN);
+  const accelTotalRaw =
+    Number.isFinite(payloadAccelTotal) && payloadAccelTotal > 0
+      ? payloadAccelTotal
+      : computedMagnitude;
+
+  // 2. Ángulo de Inclinación Postural del Tronco (theta en grados)
+  // En el montaje del cinturón, la gravedad (~9.8 m/s²) se registra en el eje vertical ay
+  const cosAngle =
+    accelTotalRaw > 0
+      ? Math.min(1, Math.max(-1, Math.abs(ay) / accelTotalRaw))
+      : 1;
+  const theta = Math.acos(cosAngle) * (180 / Math.PI);
+
+  // Aceleración dinámica cuadrática media (RMS dinámico en m/s²)
+  const rmsRaw = Math.max(0, toSafeNumber(data.imu_dinamica_rms_ms2, 0));
+
+  // 3. Cálculo del Índice de Estabilidad (%) basado en theta y imu_dinamica_rms_ms2
+  let stability;
+  let eventType;
+  let stateLabel;
+  let alertLabel;
+  let isAlert;
+
+  if (theta > 35 || rmsRaw > 3.5) {
+    stability = 20;
+    eventType = "riesgo_inestabilidad";
+    stateLabel = "Riesgo Crítico / Pérdida de Equilibrio";
+    alertLabel = "Riesgo Crítico de Inestabilidad";
+    isAlert = true;
+  } else if (theta > 20 || rmsRaw > 2.2) {
+    stability = 60;
+    eventType = "inestabilidad_tronco";
+    stateLabel = "Inestabilidad / Balanceo Pronunciado";
+    alertLabel = "Inestabilidad de Tronco";
+    isAlert = true;
+  } else if (theta <= 10 && rmsRaw < 0.5) {
+    stability = 100;
+    eventType = "estable";
+    stateLabel = "Reposo Erguido / Estable";
+    alertLabel = null;
+    isAlert = false;
+  } else {
+    stability = 90;
+    eventType = "marcha_normal";
+    stateLabel = "Marcha Activa Controlada";
+    alertLabel = null;
+    isAlert = false;
+  }
+
+  // Métricas adicionales del nodo lumbar (MPU6050)
+  const mpuOk = data.mpu_ok === true;
+  const activityPct = Math.round(
+    Math.max(0, Math.min(100, toSafeNumber(data.imu_actividad_pct, 0))),
+  );
+  const trunkGyro = Number(
+    Math.max(0, toSafeNumber(data.imu_giro_medio_rads, 0)).toFixed(2),
+  );
+  const payloadAccelMax = toSafeNumber(data.aceleracion_max, NaN);
+  const accelMax = Number(
+    (Number.isFinite(payloadAccelMax) && payloadAccelMax >= 0
+      ? payloadAccelMax
+      : accelTotalRaw
+    ).toFixed(2),
+  );
+
+  const tilt = Number(theta.toFixed(1));
+  const accelTotal = Number(accelTotalRaw.toFixed(2));
+  const rmsDynamic = Number(rmsRaw.toFixed(2));
+  const firmware =
+    typeof data.version_fw === "string"
+      ? data.version_fw
+      : typeof data.fw === "string"
+        ? data.fw
+        : typeof data.firmware === "string"
+          ? data.firmware
+          : null;
+
+  return {
+    stability,
+    eventType,
+    stateLabel,
+    alertLabel,
+    isAlert,
+    tilt,
+    accelTotal,
+    accelMax,
+    rmsDynamic,
+    activityPct,
+    trunkGyro,
+    mpuOk,
+    firmware,
+  };
+}
+
+// Formatea un registro crudo de eventos_telemetria
+export function formatSingleEvent(event) {
+  const metrics = computeLumbarStability(event?.datos_cinematicos);
 
   const fechaObj = new Date(event.fecha_hora);
   const horaCorta = fechaObj.toLocaleTimeString("es-CL", {
@@ -107,38 +238,7 @@ function formatSingleEvent(event) {
     })
     .replace(",", " ·");
 
-  const estadoPie = data.estado_pie || "desconocido";
-  const cadencia = Number(data.cadencia) || 0;
-  const ax = Number(data.ax) || 0;
-  const ay = Number(data.ay) || 0;
-  const az = data.az !== undefined && data.az !== null ? Number(data.az) : 9.8;
-
-  const gravedadTotal = Math.sqrt(ax * ax + ay * ay + az * az);
-  // Clamp entre -1 y 1 para evitar NaN por imprecisión de punto flotante en Math.acos
-  const cosAngle =
-    gravedadTotal > 0 ? Math.max(-1, Math.min(1, az / gravedadTotal)) : 1;
-  const inclinacionReal = Math.round(Math.acos(cosAngle) * (180 / Math.PI));
-
-  let stability = 100;
-  let eventLabel = null;
-
-  if (estadoPie === "apoyado") {
-    stability = 95;
-  } else {
-    if (inclinacionReal > 25) {
-      stability = 20;
-      eventLabel = "Riesgo de Caída";
-    } else if (inclinacionReal > 15) {
-      stability = 60;
-      eventLabel = "Balanceo Inestable";
-    } else {
-      stability = 90;
-    }
-  }
-
-  if (cadencia === 0 && inclinacionReal < 10) stability = 100;
-
-  const roundedStability = Math.round(stability);
+  const roundedStability = Math.round(metrics.stability);
 
   return {
     id: event.id_evento || `${event.id_sesion}-${event.fecha_hora}`,
@@ -153,21 +253,25 @@ function formatSingleEvent(event) {
         : roundedStability >= 50
           ? "Precaución"
           : "Alerta Crítica",
+    stateLabel: metrics.stateLabel,
     statusColor:
       roundedStability >= 80
         ? "#059669"
         : roundedStability >= 50
           ? "#D97706"
           : "#DC2626",
-    event: eventLabel,
-    tilt: inclinacionReal,
-    accelG: Number(gravedadTotal.toFixed(2)),
-    fsr: Number(data.presion_max_intervalo) || 0,
-    cadencia,
-    estadoPie,
-    detail: eventLabel
-      ? `${eventLabel}. Inclinación registrada: ${inclinacionReal}°.`
-      : `Marcha normal. Pie: ${estadoPie}. Cadencia: ${cadencia} pasos/min.`,
+    event: metrics.alertLabel,
+    eventType: metrics.eventType,
+    isAlert: metrics.isAlert,
+    tilt: metrics.tilt,
+    accelTotal: metrics.accelTotal,
+    accelMax: metrics.accelMax,
+    rmsDynamic: metrics.rmsDynamic,
+    activityPct: metrics.activityPct,
+    trunkGyro: metrics.trunkGyro,
+    mpuOk: metrics.mpuOk,
+    firmware: metrics.firmware,
+    detail: `${metrics.stateLabel}. Inclinación: ${metrics.tilt}° · RMS dinámico: ${metrics.rmsDynamic.toFixed(2)} m/s².`,
   };
 }
 
@@ -222,8 +326,9 @@ export function processWeeklyData(telemetryData) {
         minStability: 100,
         maxStability: 0,
         totalTilt: 0,
-        totalCadencia: 0,
-        totalFsr: 0,
+        totalRms: 0,
+        totalActivity: 0,
+        maxAccel: 0,
         count: 0,
         alertsCount: 0,
         sessions: new Set(),
@@ -235,10 +340,11 @@ export function processWeeklyData(telemetryData) {
     bucket.minStability = Math.min(bucket.minStability, event.stability);
     bucket.maxStability = Math.max(bucket.maxStability, event.stability);
     bucket.totalTilt += Number(event.tilt) || 0;
-    bucket.totalCadencia += Number(event.cadencia) || 0;
-    bucket.totalFsr += Number(event.fsr) || 0;
+    bucket.totalRms += Number(event.rmsDynamic) || 0;
+    bucket.totalActivity += Number(event.activityPct) || 0;
+    bucket.maxAccel = Math.max(bucket.maxAccel, Number(event.accelMax) || 0);
     bucket.count += 1;
-    if (event.event) bucket.alertsCount += 1;
+    if (event.isAlert || event.event) bucket.alertsCount += 1;
     if (event.sessionId) bucket.sessions.add(event.sessionId);
   });
 
@@ -246,9 +352,9 @@ export function processWeeklyData(telemetryData) {
     .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
     .map((bucket) => {
       const avg = Math.round(bucket.totalStability / bucket.count);
-      const avgTilt = Math.round(bucket.totalTilt / bucket.count);
-      const avgCadencia = Math.round(bucket.totalCadencia / bucket.count);
-      const avgFsr = Math.round(bucket.totalFsr / bucket.count);
+      const avgTilt = Number((bucket.totalTilt / bucket.count).toFixed(1));
+      const avgRms = Number((bucket.totalRms / bucket.count).toFixed(2));
+      const avgActivity = Math.round(bucket.totalActivity / bucket.count);
 
       return {
         dateKey: bucket.dateKey,
@@ -272,9 +378,9 @@ export function processWeeklyData(telemetryData) {
         sessionsCount: bucket.sessions.size || 1,
         sampleCount: bucket.count,
         tilt: avgTilt,
-        fsr: avgFsr,
-        cadencia: avgCadencia,
-        estadoPie: "-",
+        rmsDynamic: avgRms,
+        activityPct: avgActivity,
+        accelMax: Number(bucket.maxAccel.toFixed(2)),
         detail: `Promedio diario: ${avg}% (${bucket.count} lecturas, ${bucket.alertsCount} alertas).`,
       };
     });
@@ -317,6 +423,18 @@ export function analyzeGaitProgression(telemetryData) {
       daily: [],
       weekly: [],
       globalAvgStability: 0,
+      globalAvgTilt: 0,
+      globalAvgRms: 0,
+      globalAvgActivity: 0,
+      globalAvgGyro: 0,
+      globalMaxAccel: 0,
+      totalSamples: 0,
+      eventBreakdown: {
+        estable: 0,
+        marcha_normal: 0,
+        inestabilidad_tronco: 0,
+        riesgo_inestabilidad: 0,
+      },
       daysWithAlerts: 0,
       totalAlerts: 0,
       dateRangeLabel: "Sin registros",
@@ -343,7 +461,19 @@ export function analyzeGaitProgression(telemetryData) {
   const dailyBuckets = {};
   const weeklyBuckets = {};
   let totalStabAll = 0;
+  let totalTiltAll = 0;
+  let totalRmsAll = 0;
+  let totalActivityAll = 0;
+  let totalGyroAll = 0;
+  let maxAccelAll = 0;
+  let validCountAll = 0;
   let totalAlertsAll = 0;
+  const eventBreakdown = {
+    estable: 0,
+    marcha_normal: 0,
+    inestabilidad_tronco: 0,
+    riesgo_inestabilidad: 0,
+  };
 
   telemetryData.forEach((event) => {
     if (!event?.rawDate) return;
@@ -355,11 +485,34 @@ export function analyzeGaitProgression(telemetryData) {
 
     const stability = Number(event.stability) || 0;
     const tilt = Number(event.tilt) || 0;
-    const cadencia = Number(event.cadencia) || 0;
-    const hasAlert = event.event !== null && event.event !== undefined;
+    const rmsDynamic = Number(event.rmsDynamic) || 0;
+    const activityPct = Number(event.activityPct) || 0;
+    const trunkGyro = Number(event.trunkGyro) || 0;
+    const accelMax = Number(event.accelMax) || 0;
+    const hasAlert = Boolean(
+      event.isAlert || (event.event !== null && event.event !== undefined),
+    );
 
     totalStabAll += stability;
+    totalTiltAll += tilt;
+    totalRmsAll += rmsDynamic;
+    totalActivityAll += activityPct;
+    totalGyroAll += trunkGyro;
+    maxAccelAll = Math.max(maxAccelAll, accelMax);
+    validCountAll += 1;
     if (hasAlert) totalAlertsAll += 1;
+
+    if (event.eventType && eventBreakdown[event.eventType] !== undefined) {
+      eventBreakdown[event.eventType] += 1;
+    } else if (stability >= 95) {
+      eventBreakdown.estable += 1;
+    } else if (stability >= 80) {
+      eventBreakdown.marcha_normal += 1;
+    } else if (stability >= 50) {
+      eventBreakdown.inestabilidad_tronco += 1;
+    } else {
+      eventBreakdown.riesgo_inestabilidad += 1;
+    }
 
     if (!dailyBuckets[dateKey]) {
       const longDateRaw = dateObj.toLocaleDateString("es-CL", {
@@ -377,7 +530,10 @@ export function analyzeGaitProgression(telemetryData) {
         totalStability: 0,
         minStability: 100,
         totalTilt: 0,
-        totalCadencia: 0,
+        totalRms: 0,
+        totalActivity: 0,
+        totalGyro: 0,
+        maxAccel: 0,
         count: 0,
         alertsCount: 0,
       };
@@ -387,7 +543,10 @@ export function analyzeGaitProgression(telemetryData) {
     db.totalStability += stability;
     db.minStability = Math.min(db.minStability, stability);
     db.totalTilt += tilt;
-    db.totalCadencia += cadencia;
+    db.totalRms += rmsDynamic;
+    db.totalActivity += activityPct;
+    db.totalGyro += trunkGyro;
+    db.maxAccel = Math.max(db.maxAccel, accelMax);
     db.count += 1;
     if (hasAlert) db.alertsCount += 1;
 
@@ -399,7 +558,10 @@ export function analyzeGaitProgression(telemetryData) {
         totalStability: 0,
         minStability: 100,
         totalTilt: 0,
-        totalCadencia: 0,
+        totalRms: 0,
+        totalActivity: 0,
+        totalGyro: 0,
+        maxAccel: 0,
         count: 0,
         alertsCount: 0,
       };
@@ -410,7 +572,10 @@ export function analyzeGaitProgression(telemetryData) {
     wb.totalStability += stability;
     wb.minStability = Math.min(wb.minStability, stability);
     wb.totalTilt += tilt;
-    wb.totalCadencia += cadencia;
+    wb.totalRms += rmsDynamic;
+    wb.totalActivity += activityPct;
+    wb.totalGyro += trunkGyro;
+    wb.maxAccel = Math.max(wb.maxAccel, accelMax);
     wb.count += 1;
     if (hasAlert) wb.alertsCount += 1;
   });
@@ -422,8 +587,11 @@ export function analyzeGaitProgression(telemetryData) {
 
   const daily = dailySorted.map((b, idx) => {
     const avgStability = Math.round(b.totalStability / b.count);
-    const avgTilt = Math.round(b.totalTilt / b.count);
-    const avgCadencia = Math.round(b.totalCadencia / b.count);
+    const avgTilt = Number((b.totalTilt / b.count).toFixed(1));
+    const avgRms = Number((b.totalRms / b.count).toFixed(2));
+    const avgActivity = Math.round(b.totalActivity / b.count);
+    const avgGyro = Number((b.totalGyro / b.count).toFixed(2));
+    const maxAccel = Number(b.maxAccel.toFixed(2));
     const prevAvg =
       idx > 0
         ? Math.round(
@@ -453,7 +621,10 @@ export function analyzeGaitProgression(telemetryData) {
       avgStability,
       minStability: b.minStability,
       avgTilt,
-      avgCadencia,
+      avgRms,
+      avgActivity,
+      avgGyro,
+      maxAccel,
       alertsCount: b.alertsCount,
       sampleCount: b.count,
       delta,
@@ -469,8 +640,11 @@ export function analyzeGaitProgression(telemetryData) {
 
   const weekly = weeklySorted.map((b, idx) => {
     const avgStability = Math.round(b.totalStability / b.count);
-    const avgTilt = Math.round(b.totalTilt / b.count);
-    const avgCadencia = Math.round(b.totalCadencia / b.count);
+    const avgTilt = Number((b.totalTilt / b.count).toFixed(1));
+    const avgRms = Number((b.totalRms / b.count).toFixed(2));
+    const avgActivity = Math.round(b.totalActivity / b.count);
+    const avgGyro = Number((b.totalGyro / b.count).toFixed(2));
+    const maxAccel = Number(b.maxAccel.toFixed(2));
     const prevAvg =
       idx > 0
         ? Math.round(
@@ -502,7 +676,10 @@ export function analyzeGaitProgression(telemetryData) {
       avgStability,
       minStability: b.minStability,
       avgTilt,
-      avgCadencia,
+      avgRms,
+      avgActivity,
+      avgGyro,
+      maxAccel,
       alertsCount: b.alertsCount,
       sampleCount: b.count,
       delta,
@@ -511,10 +688,18 @@ export function analyzeGaitProgression(telemetryData) {
     };
   });
 
+  const denom = Math.max(validCountAll, 1);
   const globalAvgStability =
-    telemetryData.length > 0
-      ? Math.round(totalStabAll / telemetryData.length)
-      : 0;
+    validCountAll > 0 ? Math.round(totalStabAll / denom) : 0;
+  const globalAvgTilt =
+    validCountAll > 0 ? Number((totalTiltAll / denom).toFixed(1)) : 0;
+  const globalAvgRms =
+    validCountAll > 0 ? Number((totalRmsAll / denom).toFixed(2)) : 0;
+  const globalAvgActivity =
+    validCountAll > 0 ? Math.round(totalActivityAll / denom) : 0;
+  const globalAvgGyro =
+    validCountAll > 0 ? Number((totalGyroAll / denom).toFixed(2)) : 0;
+  const globalMaxAccel = Number(maxAccelAll.toFixed(2));
   const daysWithAlerts = daily.filter((d) => d.alertsCount > 0).length;
 
   const dateRangeLabel =
@@ -624,6 +809,13 @@ export function analyzeGaitProgression(telemetryData) {
     daily,
     weekly,
     globalAvgStability,
+    globalAvgTilt,
+    globalAvgRms,
+    globalAvgActivity,
+    globalAvgGyro,
+    globalMaxAccel,
+    totalSamples: validCountAll,
+    eventBreakdown,
     daysWithAlerts,
     totalAlerts: totalAlertsAll,
     dateRangeLabel,

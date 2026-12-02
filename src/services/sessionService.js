@@ -401,11 +401,16 @@ export async function fetchUserLatestContext(idUsuario) {
   ]);
 
   const allSessionIds = (sessionsRes || []).map((s) => s.id_sesion);
-  const latestSessionId =
-    allSessionIds.length > 0 ? allSessionIds[allSessionIds.length - 1] : null;
+  const latestSession =
+    sessionsRes && sessionsRes.length > 0
+      ? sessionsRes[sessionsRes.length - 1]
+      : null;
+  const latestSessionId = latestSession?.id_sesion || null;
+  const isLatestSessionActive = latestSession?.estado === "activa";
 
   return {
     latestSessionId,
+    isLatestSessionActive,
     allSessionIds,
     savedHazards: hazardRes?.data || null,
     savedContact: contactRes?.data

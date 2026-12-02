@@ -70,6 +70,10 @@ export default function DashboardView({
         selectedGraphPoint={selectedGraphPoint}
         setSelectedGraphPoint={setSelectedGraphPoint}
         hazards={mappedHazards}
+        isSessionActive={
+          graphTimeframe !== "weekly" &&
+          Boolean(userContext?.isLatestSessionActive)
+        }
       />
 
       <div style={isDesktop ? styles.desktopGrid : {}}>

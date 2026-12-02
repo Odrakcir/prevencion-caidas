@@ -18,7 +18,7 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
       >
         {isHistoryMode
           ? "Selecciona cualquier barra diaria del gráfico para inspeccionar el resumen del día."
-          : "Selecciona cualquier punto del gráfico para ver los valores exactos de los sensores."}
+          : "Selecciona cualquier punto del gráfico para ver los valores exactos del sensor lumbar."}
       </div>
     );
   }
@@ -91,7 +91,7 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
               display: "block",
             }}
           >
-            {isHistoryMode ? "Resumen del Día" : "Lectura del Sensor"}
+            {isHistoryMode ? "Resumen del Día" : "Lectura del Sensor Lumbar"}
           </span>
           <strong style={{ fontSize: "17px", color: "#0F172A" }}>
             {displayTime}
@@ -130,7 +130,7 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           style={{
             display: "grid",
             gridTemplateColumns: isDesktop
-              ? "repeat(4, 1fr)"
+              ? "repeat(3, 1fr)"
               : "repeat(2, 1fr)",
             gap: "10px",
           }}
@@ -153,11 +153,25 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
             </div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Inclinación Prom.</div>
+            <div style={metricLabelStyle}>Inclinación Prom. (θ)</div>
             <div style={metricValueStyle}>
               {point.tilt !== "-" && point.tilt !== undefined
                 ? `${point.tilt}°`
                 : "—"}
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>RMS Dinámico Prom.</div>
+            <div style={metricValueStyle}>
+              {point.rmsDynamic !== undefined
+                ? `${Number(point.rmsDynamic).toFixed(2)} m/s²`
+                : "—"}
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>Actividad de Marcha</div>
+            <div style={metricValueStyle}>
+              {point.activityPct !== undefined ? `${point.activityPct}%` : "—"}
             </div>
           </div>
           <div style={metricBoxStyle}>
@@ -172,32 +186,41 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           style={{
             display: "grid",
             gridTemplateColumns: isDesktop
-              ? "repeat(4, 1fr)"
+              ? "repeat(3, 1fr)"
               : "repeat(2, 1fr)",
             gap: "10px",
           }}
         >
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Inclinación</div>
+            <div style={metricLabelStyle}>Inclinación Tronco (θ)</div>
             <div style={metricValueStyle}>{point.tilt ?? 0}°</div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Presión Plantar</div>
-            <div style={metricValueStyle}>{point.fsr ?? 0} N</div>
+            <div style={metricLabelStyle}>RMS Dinámico</div>
+            <div style={metricValueStyle}>
+              {Number(point.rmsDynamic ?? 0).toFixed(2)} m/s²
+            </div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Cadencia</div>
-            <div style={metricValueStyle}>{point.cadencia || 0} p/min</div>
+            <div style={metricLabelStyle}>Actividad de Marcha</div>
+            <div style={metricValueStyle}>{point.activityPct ?? 0}%</div>
           </div>
           <div style={metricBoxStyle}>
-            <div style={metricLabelStyle}>Estado del Pie</div>
-            <div
-              style={{
-                ...metricValueStyle,
-                textTransform: "capitalize",
-              }}
-            >
-              {point.estadoPie || "—"}
+            <div style={metricLabelStyle}>Rotación de Tronco</div>
+            <div style={metricValueStyle}>
+              {Number(point.trunkGyro ?? 0).toFixed(2)} rad/s
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>Aceleración Pico</div>
+            <div style={metricValueStyle}>
+              {Number(point.accelMax ?? 0).toFixed(2)} m/s²
+            </div>
+          </div>
+          <div style={metricBoxStyle}>
+            <div style={metricLabelStyle}>Estado Cinemático</div>
+            <div style={{ ...metricValueStyle, fontSize: "14px" }}>
+              {point.stateLabel || point.label || "—"}
             </div>
           </div>
         </div>

@@ -8,6 +8,7 @@ import {
 import StabilityChartSvg from "./StabilityChartSvg";
 import StabilityLegend from "./StabilityLegend";
 import StabilityTooltip from "./StabilityTooltip";
+import TelemetryPanel from "./TelemetryPanel";
 import CrossAlerts, { computeCrossRecommendations } from "./CrossAlerts";
 
 export default function StabilityChart({
@@ -22,6 +23,9 @@ export default function StabilityChart({
   hazards,
   canExportHistoryPdf = false,
   patient = null,
+  isSessionActive = false,
+  showLivePanel = true,
+  externalRealtime = null,
 }) {
   const isDesktop = useIsDesktop();
   const styles = getStyles(isDesktop);
@@ -36,10 +40,14 @@ export default function StabilityChart({
     ? sessionId.filter(Boolean).length > 0
     : Boolean(sessionId);
 
-  const { liveData, isConnected, isLoading } = useRealtimeStability(
-    sessionId,
+  const internalRealtime = useRealtimeStability(
+    externalRealtime ? null : sessionId,
     isHistoryMode,
+    !isHistoryMode && isSessionActive,
   );
+
+  const { liveData, isConnected, isLoading } =
+    externalRealtime || internalRealtime;
 
   const isLoadingData = hasSession && isLoading;
 
@@ -52,6 +60,10 @@ export default function StabilityChart({
         : liveData;
 
   const isEmptyInactive = !hasSession;
+  const latestReading =
+    !isHistoryMode && !isLoadingData && liveData.length > 0
+      ? liveData[liveData.length - 1]
+      : null;
 
   // Análisis longitudinal resumido para la vista histórica (y completo al exportar PDF)
   const progression =
@@ -91,7 +103,9 @@ export default function StabilityChart({
         : "No se registraron eventos de inestabilidad en esta sesión."
       : isHistoryMode
         ? "Aún no existen días con telemetría registrada para este participante."
-        : "Esperando lecturas del sensor para esta sesión...";
+        : isSessionActive
+          ? "Esperando lecturas del sensor lumbar en Supabase..."
+          : "No se registraron lecturas del sensor en esta sesión.";
 
   const avgColor =
     avgStability >= 80 ? "#059669" : avgStability >= 50 ? "#D97706" : "#DC2626";
@@ -119,17 +133,28 @@ export default function StabilityChart({
       return "#0F766E";
     };
 
+    const totalSamples = Math.max(reportProgression.totalSamples || 0, 1);
+    const breakdown = reportProgression.eventBreakdown || {
+      estable: 0,
+      marcha_normal: 0,
+      inestabilidad_tronco: 0,
+      riesgo_inestabilidad: 0,
+    };
+    const pctOf = (count) => Math.round((count / totalSamples) * 100);
+
     const weeklyRowsHtml = reportProgression.weekly
       .map(
         (w) => `
         <tr>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:700;">Semana ${w.weekNumber} <span style="font-weight:500;color:#64748B;">(${w.rangeLabel})</span></td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;text-align:center;">${w.daysCount}</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:800;color:${w.avgStability >= 80 ? "#059669" : w.avgStability >= 50 ? "#D97706" : "#DC2626"};">${w.avgStability}%</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${deltaColor(w.delta)};">${formatDelta(w.delta)}</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;text-align:center;font-weight:700;color:${w.alertsCount > 0 ? "#DC2626" : "#059669"};">${w.alertsCount}</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;">${w.avgTilt}°</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${w.statusColor};">${w.statusLabel}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:700;">Semana ${w.weekNumber} <span style="font-weight:500;color:#64748B;">(${w.rangeLabel})</span></td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;text-align:center;">${w.daysCount}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:800;color:${w.avgStability >= 80 ? "#059669" : w.avgStability >= 50 ? "#D97706" : "#DC2626"};">${w.avgStability}%</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${deltaColor(w.delta)};">${formatDelta(w.delta)}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;text-align:center;font-weight:700;color:${w.alertsCount > 0 ? "#DC2626" : "#059669"};">${w.alertsCount}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${w.avgTilt}°</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${Number(w.avgRms ?? 0).toFixed(2)} m/s²</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${w.avgActivity ?? 0}%</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${w.statusColor};">${w.statusLabel}</td>
         </tr>
       `,
       )
@@ -139,13 +164,15 @@ export default function StabilityChart({
       .map(
         (d) => `
         <tr>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:600;">${d.dateLabel}</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:800;color:${d.avgStability >= 80 ? "#059669" : d.avgStability >= 50 ? "#D97706" : "#DC2626"};">${d.avgStability}%</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${deltaColor(d.delta)};">${formatDelta(d.delta)}</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;">${d.minStability}%</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;text-align:center;font-weight:700;color:${d.alertsCount > 0 ? "#DC2626" : "#059669"};">${d.alertsCount}</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;">${d.avgTilt}°</td>
-          <td style="padding:7px 9px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${d.statusColor};">${d.statusLabel}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:600;">${d.dateLabel}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:800;color:${d.avgStability >= 80 ? "#059669" : d.avgStability >= 50 ? "#D97706" : "#DC2626"};">${d.avgStability}%</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${deltaColor(d.delta)};">${formatDelta(d.delta)}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${d.minStability}%</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;text-align:center;font-weight:700;color:${d.alertsCount > 0 ? "#DC2626" : "#059669"};">${d.alertsCount}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${d.avgTilt}°</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${Number(d.avgRms ?? 0).toFixed(2)} m/s²</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;">${d.avgActivity ?? 0}%</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #E2E8F0;font-weight:700;color:${d.statusColor};">${d.statusLabel}</td>
         </tr>
       `,
       )
@@ -181,13 +208,13 @@ export default function StabilityChart({
       <html lang="es">
         <head>
           <meta charset="UTF-8" />
-          <title>Análisis Histórico de Marcha — Hogar Seguro</title>
+          <title>Análisis Histórico Lumbar de Marcha — Hogar Seguro</title>
           <style>
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body { font-family: 'Segoe UI', -apple-system, Roboto, sans-serif; color: #0F172A; margin: 16px; line-height: 1.5; }
             .keep-together { page-break-inside: avoid; break-inside: avoid; }
             @media print {
-              @page { size: A4; margin: 14mm; }
+              @page { size: A4; margin: 12mm; }
             }
           </style>
         </head>
@@ -197,40 +224,87 @@ export default function StabilityChart({
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <img src="/logo-utem.png" alt="Logo" style="width:120px;height:auto;" />
               <span style="font-size:11.5px;font-weight:700;color:#0F766E;background:#F0FDFA;border:1px solid #99F6E4;padding:4px 10px;border-radius:999px;">
-                Hogar Seguro · Análisis Longitudinal
+                Hogar Seguro · Análisis Longitudinal Lumbar (L3–L5)
               </span>
             </div>
-            <h1 style="margin:0 0 6px 0;font-size:22px;font-weight:800;color:#0F766E;">
-              Análisis Histórico de Marcha
+            <h1 style="margin:0 0 6px 0;font-size:21px;font-weight:800;color:#0F766E;">
+              Análisis Histórico de Estabilidad Lumbar y Marcha
             </h1>
-            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:13px;color:#334155;">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12.5px;color:#334155;">
               <span><strong>Participante:</strong> ${participantName}</span>
               <span><strong>Período:</strong> ${reportProgression.dateRangeLabel}</span>
               <span><strong>Emisión:</strong> ${dateStr}</span>
             </div>
+            <div style="margin-top:4px;font-size:11.5px;color:#64748B;">
+              <strong>Instrumentación:</strong> Nodo único de cintura (ESP32 + MPU6050 en centro de masa L3–L5 · fw v3.1-mvp-cintura) · ${reportProgression.totalSamples || 0} lecturas evaluadas.
+            </div>
           </div>
 
-          <!-- 2. RESUMEN GLOBAL Y DETECCIÓN DE DETERIORO -->
+          <!-- 2. RESUMEN GLOBAL Y CINEMÁTICA LUMBAR -->
           <div class="keep-together" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:14px 16px;margin-bottom:16px;">
-            <h2 style="margin:0 0 10px 0;font-size:15.5px;font-weight:800;color:#0F172A;border-bottom:1px solid #E2E8F0;padding-bottom:6px;">
-              Resumen Global y Evaluación de Deterioro
+            <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:800;color:#0F172A;border-bottom:1px solid #E2E8F0;padding-bottom:6px;">
+              Resumen Global y Cinemática del Tronco
             </h2>
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;">
-              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:9px 10px;">
-                <div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Estabilidad Promedio Global</div>
-                <div style="font-size:20px;font-weight:800;color:${reportProgression.globalAvgStability >= 80 ? "#059669" : reportProgression.globalAvgStability >= 50 ? "#D97706" : "#DC2626"};">${reportProgression.globalAvgStability}%</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:10px;">
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;">
+                <div style="font-size:10px;font-weight:700;color:#64748B;text-transform:uppercase;">Estabilidad Global</div>
+                <div style="font-size:19px;font-weight:800;color:${reportProgression.globalAvgStability >= 80 ? "#059669" : reportProgression.globalAvgStability >= 50 ? "#D97706" : "#DC2626"};">${reportProgression.globalAvgStability}%</div>
               </div>
-              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:9px 10px;">
-                <div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Días con Alertas</div>
-                <div style="font-size:20px;font-weight:800;color:${reportProgression.daysWithAlerts > 0 ? "#DC2626" : "#059669"};">${reportProgression.daysWithAlerts} <span style="font-size:12px;color:#64748B;font-weight:600;">/ ${reportProgression.daily.length}</span></div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;">
+                <div style="font-size:10px;font-weight:700;color:#64748B;text-transform:uppercase;">Días con Alertas</div>
+                <div style="font-size:19px;font-weight:800;color:${reportProgression.daysWithAlerts > 0 ? "#DC2626" : "#059669"};">${reportProgression.daysWithAlerts} <span style="font-size:12px;color:#64748B;font-weight:600;">/ ${reportProgression.daily.length}</span></div>
               </div>
-              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:9px 10px;">
-                <div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Semanas Evaluadas</div>
-                <div style="font-size:20px;font-weight:800;color:#0F172A;">${reportProgression.weekly.length}</div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;">
+                <div style="font-size:10px;font-weight:700;color:#64748B;text-transform:uppercase;">Semanas Evaluadas</div>
+                <div style="font-size:19px;font-weight:800;color:#0F172A;">${reportProgression.weekly.length}</div>
               </div>
-              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:9px 10px;">
-                <div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Eventos Totales</div>
-                <div style="font-size:20px;font-weight:800;color:${reportProgression.totalAlerts > 0 ? "#DC2626" : "#059669"};">${reportProgression.totalAlerts}</div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;">
+                <div style="font-size:10px;font-weight:700;color:#64748B;text-transform:uppercase;">Alertas de Tronco</div>
+                <div style="font-size:19px;font-weight:800;color:${reportProgression.totalAlerts > 0 ? "#DC2626" : "#059669"};">${reportProgression.totalAlerts}</div>
+              </div>
+            </div>
+
+            <!-- Métricas específicas del nodo lumbar -->
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px;">
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;">
+                <div style="font-size:9.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Inclinación (θ)</div>
+                <div style="font-size:15px;font-weight:800;color:#0F172A;">${reportProgression.globalAvgTilt ?? 0}°</div>
+              </div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;">
+                <div style="font-size:9.5px;font-weight:700;color:#64748B;text-transform:uppercase;">RMS Dinámico</div>
+                <div style="font-size:15px;font-weight:800;color:#0F766E;">${Number(reportProgression.globalAvgRms ?? 0).toFixed(2)} <span style="font-size:10.5px;font-weight:600;color:#64748B;">m/s²</span></div>
+              </div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;">
+                <div style="font-size:9.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Actividad Marcha</div>
+                <div style="font-size:15px;font-weight:800;color:#0F766E;">${reportProgression.globalAvgActivity ?? 0}%</div>
+              </div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;">
+                <div style="font-size:9.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Rotación Tronco</div>
+                <div style="font-size:15px;font-weight:800;color:#0F172A;">${Number(reportProgression.globalAvgGyro ?? 0).toFixed(2)} <span style="font-size:10.5px;font-weight:600;color:#64748B;">rad/s</span></div>
+              </div>
+              <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;">
+                <div style="font-size:9.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Acel. Pico Máx.</div>
+                <div style="font-size:15px;font-weight:800;color:#0F172A;">${Number(reportProgression.globalMaxAccel ?? 0).toFixed(2)} <span style="font-size:10.5px;font-weight:600;color:#64748B;">m/s²</span></div>
+              </div>
+            </div>
+
+            <!-- Distribución de estados cinemáticos calibrados -->
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
+              <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:7px;padding:6px 9px;">
+                <div style="font-size:9.5px;font-weight:800;color:#047857;text-transform:uppercase;">Reposo Erguido (100%)</div>
+                <div style="font-size:13.5px;font-weight:800;color:#065F46;">${breakdown.estable} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.estable)}%)</span></div>
+              </div>
+              <div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:7px;padding:6px 9px;">
+                <div style="font-size:9.5px;font-weight:800;color:#0F766E;text-transform:uppercase;">Marcha Controlada (90%)</div>
+                <div style="font-size:13.5px;font-weight:800;color:#115E59;">${breakdown.marcha_normal} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.marcha_normal)}%)</span></div>
+              </div>
+              <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:7px;padding:6px 9px;">
+                <div style="font-size:9.5px;font-weight:800;color:#B45309;text-transform:uppercase;">Inestabilidad (60%)</div>
+                <div style="font-size:13.5px;font-weight:800;color:#92400E;">${breakdown.inestabilidad_tronco} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.inestabilidad_tronco)}%)</span></div>
+              </div>
+              <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:7px;padding:6px 9px;">
+                <div style="font-size:9.5px;font-weight:800;color:#B91C1C;text-transform:uppercase;">Riesgo Crítico (20%)</div>
+                <div style="font-size:13.5px;font-weight:800;color:#991B1B;">${breakdown.riesgo_inestabilidad} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.riesgo_inestabilidad)}%)</span></div>
               </div>
             </div>
 
@@ -256,19 +330,21 @@ export default function StabilityChart({
 
           <!-- 3. EVOLUCIÓN POR SEMANAS -->
           <div class="keep-together" style="margin-bottom:16px;">
-            <h2 style="margin:0 0 8px 0;font-size:15.5px;font-weight:800;color:#0F172A;">
-              Evolución de la Marcha por Semanas
+            <h2 style="margin:0 0 8px 0;font-size:15px;font-weight:800;color:#0F172A;">
+              Evolución Lumbar por Semanas
             </h2>
-            <table style="width:100%;border-collapse:collapse;font-size:12.5px;border:1px solid #CBD5E1;">
+            <table style="width:100%;border-collapse:collapse;font-size:11.5px;border:1px solid #CBD5E1;">
               <thead style="background:#F1F5F9;text-align:left;">
                 <tr>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Semana</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;text-align:center;">Días</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Estabilidad</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Var. Semanal</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;text-align:center;">Alertas</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Inclinación</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Evaluación</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Semana</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;text-align:center;">Días</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Estab.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Var. Sem.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;text-align:center;">Alertas</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Inclin. (θ)</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">RMS Din.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Activ.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Evaluación</th>
                 </tr>
               </thead>
               <tbody>
@@ -279,19 +355,21 @@ export default function StabilityChart({
 
           <!-- 4. EVOLUCIÓN POR DÍAS -->
           <div style="margin-bottom:16px;">
-            <h2 style="margin:0 0 8px 0;font-size:15.5px;font-weight:800;color:#0F172A;">
-              Evolución de la Marcha por Días
+            <h2 style="margin:0 0 8px 0;font-size:15px;font-weight:800;color:#0F172A;">
+              Evolución Lumbar por Días
             </h2>
-            <table style="width:100%;border-collapse:collapse;font-size:12.5px;border:1px solid #CBD5E1;">
+            <table style="width:100%;border-collapse:collapse;font-size:11.5px;border:1px solid #CBD5E1;">
               <thead style="background:#F1F5F9;text-align:left;">
                 <tr>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Día</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Estabilidad</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Var. Diaria</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Mínima</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;text-align:center;">Alertas</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Inclinación</th>
-                  <th style="padding:8px 9px;border-bottom:1px solid #CBD5E1;">Estado</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Día</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Estab.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Var. Día</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Mín.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;text-align:center;">Alertas</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Inclin. (θ)</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">RMS Din.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Activ.</th>
+                  <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -301,15 +379,18 @@ export default function StabilityChart({
           </div>
 
           <!-- 5. RECOMENDACIONES CRUZADAS GENERADAS -->
-          <div class="keep-together" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
-            <h2 style="margin:0 0 8px 0;font-size:15px;font-weight:800;color:#0F172A;">
+          <div class="keep-together" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+            <h2 style="margin:0 0 8px 0;font-size:14.5px;font-weight:800;color:#0F172A;">
               Recomendaciones Cruzadas generadas (${crossRecs.length})
             </h2>
             ${recsHtml}
           </div>
 
-          <p style="margin:10px 0 0 0;font-size:11px;color:#64748B;font-style:italic;">
-            Documento generado con fines exclusivamente educativos, preventivos y de investigación universitaria. El indicador de deterioro refleja únicamente variaciones en las lecturas de los sensores y no constituye diagnóstico médico.
+          <p style="margin:8px 0 0 0;font-size:10.5px;color:#64748B;line-height:1.45;">
+            <strong>Criterios cinemáticos lumbares (eje vertical ay):</strong> Reposo Estable (100%): θ ≤ 10° y RMS &lt; 0.5 m/s² · Marcha Controlada (90%): θ ≤ 20° y RMS ≤ 2.2 m/s² · Inestabilidad de Tronco (60%): 20° &lt; θ ≤ 35° o RMS 2.2–3.5 m/s² · Riesgo Crítico (20%): θ &gt; 35° o RMS &gt; 3.5 m/s².
+          </p>
+          <p style="margin:6px 0 0 0;font-size:10.5px;color:#64748B;font-style:italic;">
+            Documento generado con fines exclusivamente educativos, preventivos y de investigación universitaria. El indicador de deterioro refleja únicamente variaciones en las lecturas del sensor lumbar de cintura y no constituye diagnóstico médico.
           </p>
         </body>
       </html>
@@ -373,7 +454,7 @@ export default function StabilityChart({
                 ? "Evolución Histórica de la Marcha"
                 : "Telemetría de Estabilidad"}
             </h2>
-            {isConnected && !isHistoryMode && hasSession && (
+            {isSessionActive && isConnected && !isHistoryMode && hasSession && (
               <span
                 style={{
                   display: "inline-flex",
@@ -391,6 +472,22 @@ export default function StabilityChart({
               >
                 <span className="live-pulse-dot" />
                 EN VIVO
+              </span>
+            )}
+            {!isSessionActive && !isHistoryMode && hasSession && (
+              <span
+                style={{
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  backgroundColor: "#F1F5F9",
+                  color: "#475569",
+                  border: "1px solid #CBD5E1",
+                  padding: "3px 10px",
+                  borderRadius: "999px",
+                  letterSpacing: "0.02em",
+                }}
+              >
+                SESIÓN FINALIZADA
               </span>
             )}
             {isEmptyInactive && (
@@ -417,10 +514,10 @@ export default function StabilityChart({
             }}
           >
             {isEmptyInactive
-              ? "Este gráfico permanecerá inactivo hasta que el investigador realice una sesión de prueba con los sensores."
+              ? "Este gráfico permanecerá inactivo hasta que el investigador realice una sesión de prueba con el sensor lumbar."
               : isHistoryMode
                 ? "Estabilidad promedio diaria y conteo de alertas acumuladas del historial completo (día a día)."
-                : "Seguimiento continuo de postura, apoyo plantar e inclinación lumbar."}
+                : "Seguimiento continuo de cinemática del tronco, inclinación lumbar y estabilidad dinámica."}
           </p>
         </div>
 
@@ -685,6 +782,16 @@ export default function StabilityChart({
           </div>
         )}
       </div>
+
+      {/* Panel de métricas en vivo del nodo de cintura (solo mientras exista una prueba activa) */}
+      {showLivePanel && isSessionActive && !isHistoryMode && !isEmptyInactive && (
+        <TelemetryPanel
+          latestReading={latestReading}
+          isConnected={isConnected}
+          isLoading={isLoadingData}
+          readingsCount={liveData.length}
+        />
+      )}
 
       {/* Vista resumida de evaluación de deterioro en pantalla (el desglose completo queda en el PDF) */}
       {isHistoryMode && !isEmptyInactive && progression && (
