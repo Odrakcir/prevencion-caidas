@@ -562,9 +562,24 @@ export default function PrintModal({
                     ? ` · ${metrics.totalSamples} lecturas analizadas`
                     : ""}
                   {typeof metrics.alertsCount === "number"
-                    ? ` · ${metrics.alertsCount} ${metrics.alertsCount === 1 ? "alerta de inestabilidad" : "alertas de inestabilidad"}`
+                    ? ` · ${metrics.alertsCount} ${metrics.alertsCount === 1 ? "alerta crítica" : "alertas críticas"}`
                     : ""}
                   .
+                </p>
+                <p
+                  style={{
+                    margin: "6px 0 0 0",
+                    fontSize: "11.5px",
+                    color: "#64748B",
+                    fontStyle: "italic",
+                    lineHeight: "1.45",
+                  }}
+                >
+                  ℹ️ Aviso metodológico: Las curvas y porcentajes reflejan un
+                  Índice Experimental de Estabilidad Biomecánica con fines
+                  exclusivos de investigación preventiva y seguimiento
+                  funcional. No constituyen un diagnóstico clínico ni reemplazan
+                  la evaluación médica profesional.
                 </p>
               </div>
             ) : (

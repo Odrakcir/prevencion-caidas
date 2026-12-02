@@ -1,4 +1,5 @@
 import { useIsDesktop } from "../../hooks/useDesktop";
+import KinematicMethodologyAccordion from "./KinematicMethodologyAccordion";
 
 export default function StabilityTooltip({ point, isHistoryMode }) {
   const isDesktop = useIsDesktop();
@@ -23,19 +24,26 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
     );
   }
 
-  const isAlert = isHistoryMode
+  const isCriticalAlert = isHistoryMode
     ? (point.alertsCount || 0) > 0
-    : point.event !== null;
-  const accentColor = isAlert
-    ? "#DC2626"
-    : point.stability >= 80
-      ? "#059669"
-      : "#D97706";
-  const surfaceBg = isAlert
+    : point.isAlert === true || point.stability < 50;
+  const isCaution =
+    !isCriticalAlert &&
+    (isHistoryMode
+      ? point.stability < 80
+      : point.isCaution === true ||
+        (point.stability >= 50 && point.stability < 80));
+
+  const accentColor = isCriticalAlert
+    ? "#EF4444"
+    : isCaution
+      ? "#D97706"
+      : "#059669";
+  const surfaceBg = isCriticalAlert
     ? "#FEF2F2"
-    : point.stability >= 80
-      ? "#F0FDF4"
-      : "#FFFBEB";
+    : isCaution
+      ? "#FFFBEB"
+      : "#F0FDF4";
   const displayTime = point.fullTime || point.time;
 
   const metricBoxStyle = {
@@ -112,7 +120,7 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
         </span>
       </div>
 
-      {isAlert && point.event && (
+      {isCriticalAlert && (
         <p
           style={{
             margin: "0 0 12px 0",
@@ -121,8 +129,30 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
             fontWeight: "700",
           }}
         >
-          Alerta detectada: {point.event}
+          {isHistoryMode
+            ? `Alerta Preventiva: ${point.event || "Pérdida Momentánea de Equilibrio"}`
+            : "Alerta Preventiva: Pérdida Momentánea de Equilibrio"}
         </p>
+      )}
+
+      {!isHistoryMode && isCaution && (
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            margin: "0 0 12px 0",
+            padding: "5px 11px",
+            borderRadius: "8px",
+            backgroundColor: "#FEF3C7",
+            border: "1px solid #F59E0B",
+            color: "#92400E",
+            fontSize: "13.5px",
+            fontWeight: "700",
+          }}
+        >
+          ⚠️ Observación: Balanceo de Tronco (Precaución)
+        </div>
       )}
 
       {isHistoryMode ? (
@@ -225,6 +255,8 @@ export default function StabilityTooltip({ point, isHistoryMode }) {
           </div>
         </div>
       )}
+
+      {!isHistoryMode && <KinematicMethodologyAccordion sample={point} />}
     </div>
   );
 }

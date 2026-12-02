@@ -1,5 +1,6 @@
 import { useIsDesktop } from "../../hooks/useDesktop";
 import { computeLumbarStability } from "../../hooks/useRealtimeStability";
+import KinematicMethodologyAccordion from "./KinematicMethodologyAccordion";
 
 const EVENT_BADGE_MAP = {
   estable: {
@@ -17,14 +18,14 @@ const EVENT_BADGE_MAP = {
     border: "#99F6E4",
   },
   inestabilidad_tronco: {
-    label: "Inestabilidad / Balanceo Pronunciado",
+    label: "Precaución / Balanceo de Tronco",
     code: "inestabilidad_tronco",
     bg: "#FFFBEB",
     color: "#B45309",
     border: "#FDE68A",
   },
   riesgo_inestabilidad: {
-    label: "Riesgo Crítico / Pérdida de Equilibrio",
+    label: "Alerta Preventiva: Pérdida Momentánea de Equilibrio",
     code: "riesgo_inestabilidad",
     bg: "#FEF2F2",
     color: "#B91C1C",
@@ -33,7 +34,7 @@ const EVENT_BADGE_MAP = {
 };
 
 function getRmsTone(rms) {
-  if (rms > 3.5) return { color: "#DC2626", tag: "Crítico (> 3.5)" };
+  if (rms > 3.5) return { color: "#DC2626", tag: "Alto (> 3.5)" };
   if (rms > 2.2) return { color: "#D97706", tag: "Elevado (2.2–3.5)" };
   if (rms >= 0.5) return { color: "#0F766E", tag: "Marcha controlada" };
   return { color: "#059669", tag: "Reposo estable" };
@@ -47,7 +48,10 @@ function getStabilityColor(stability) {
 
 function normalizeReading(latestReading, rawPayload) {
   if (latestReading && typeof latestReading === "object") {
-    return {
+      const accelTotal = Number.isFinite(Number(latestReading.accelTotal))
+        ? Number(latestReading.accelTotal)
+        : undefined;
+      return {
       hasData: true,
       mpuOk: latestReading.mpuOk === true,
       activityPct: Number.isFinite(Number(latestReading.activityPct))
@@ -61,6 +65,7 @@ function normalizeReading(latestReading, rawPayload) {
       trunkGyro: Number.isFinite(Number(latestReading.trunkGyro))
         ? Number(latestReading.trunkGyro)
         : 0,
+      accelTotal,
       accelMax: Number.isFinite(Number(latestReading.accelMax))
         ? Number(latestReading.accelMax)
         : 0,
@@ -86,6 +91,7 @@ function normalizeReading(latestReading, rawPayload) {
       activityPct: computed.activityPct,
       rmsDynamic: computed.rmsDynamic,
       trunkGyro: computed.trunkGyro,
+      accelTotal: computed.accelTotal,
       accelMax: computed.accelMax,
       tilt: computed.tilt,
       stability: computed.stability,
@@ -461,6 +467,9 @@ export default function TelemetryPanel({
           />
         </div>
       </div>
+
+      {/* Acordeón colapsable de auditoría metodológica y fórmulas cinemáticas */}
+      <KinematicMethodologyAccordion sample={data.hasData ? data : null} />
     </section>
   );
 }

@@ -747,13 +747,26 @@ export default function StabilityChartSvg({
               {displayData.map((d, i) => {
                 const x = getX(i);
                 const y = getY(d.stability);
-                const isAlert = d.event !== null;
+                const isCriticalAlert = d.isAlert === true || d.stability < 50;
+                const isCaution =
+                  !isCriticalAlert &&
+                  (d.isCaution === true ||
+                    (d.stability >= 50 && d.stability < 80));
                 const selected = isPointSelected(d);
-                const pointColor = isAlert
-                  ? "#DC2626"
-                  : d.statusColor || "#0F766E";
-                const showCircle = selected || isAlert || pxPerPoint >= 16;
-                const radius = selected ? 6.5 : isAlert ? 5.5 : 3.5;
+                const pointColor = isCriticalAlert
+                  ? "#EF4444"
+                  : isCaution
+                    ? "#F59E0B"
+                    : d.statusColor || "#059669";
+                const showCircle =
+                  selected || isCriticalAlert || isCaution || pxPerPoint >= 16;
+                const radius = selected
+                  ? 6.5
+                  : isCriticalAlert
+                    ? 5.5
+                    : isCaution
+                      ? 4.75
+                      : 3.5;
 
                 return (
                   <g
@@ -782,13 +795,19 @@ export default function StabilityChartSvg({
                       />
                     )}
 
-                    {(isAlert || selected) && (
+                    {(isCriticalAlert || isCaution || selected) && (
                       <circle
                         cx={x}
                         cy={y}
                         r={radius + 4}
-                        fill={isAlert ? "#DC2626" : "#0F766E"}
-                        opacity="0.18"
+                        fill={
+                          isCriticalAlert
+                            ? "#EF4444"
+                            : isCaution
+                              ? "#F59E0B"
+                              : "#0F766E"
+                        }
+                        opacity={isCriticalAlert ? "0.22" : "0.2"}
                       />
                     )}
 
@@ -798,8 +817,14 @@ export default function StabilityChartSvg({
                         cy={y}
                         r={radius}
                         fill={pointColor}
-                        stroke="#FFFFFF"
-                        strokeWidth="1.5"
+                        stroke={
+                          isCriticalAlert
+                            ? "#DC2626"
+                            : isCaution
+                              ? "#D97706"
+                              : "#FFFFFF"
+                        }
+                        strokeWidth="1.75"
                       />
                     )}
 
@@ -1017,12 +1042,24 @@ export default function StabilityChartSvg({
             {displayData.map((d, i) => {
               const x = getPointX(i);
               const y = getY(d.stability);
-              const isAlert = d.event !== null;
+              const isCriticalAlert = d.isAlert === true || d.stability < 50;
+              const isCaution =
+                !isCriticalAlert &&
+                (d.isCaution === true ||
+                  (d.stability >= 50 && d.stability < 80));
               const selected = isPointSelected(d);
-              const pointColor = isAlert
-                ? "#DC2626"
-                : d.statusColor || "#0F766E";
-              const radius = selected ? 6.5 : isAlert ? 5.5 : 4;
+              const pointColor = isCriticalAlert
+                ? "#EF4444"
+                : isCaution
+                  ? "#F59E0B"
+                  : d.statusColor || "#059669";
+              const radius = selected
+                ? 6.5
+                : isCriticalAlert
+                  ? 5.5
+                  : isCaution
+                    ? 4.75
+                    : 4;
               const hitWidth =
                 totalPoints > 1 ? Math.max(14, plotWidth / totalPoints) : 60;
 
@@ -1053,13 +1090,19 @@ export default function StabilityChartSvg({
                     />
                   )}
 
-                  {(isAlert || selected) && (
+                  {(isCriticalAlert || isCaution || selected) && (
                     <circle
                       cx={x}
                       cy={y}
                       r={radius + 4}
-                      fill={isAlert ? "#DC2626" : "#0F766E"}
-                      opacity="0.18"
+                      fill={
+                        isCriticalAlert
+                          ? "#EF4444"
+                          : isCaution
+                            ? "#F59E0B"
+                            : "#0F766E"
+                      }
+                      opacity={isCriticalAlert ? "0.22" : "0.2"}
                     />
                   )}
 
@@ -1068,7 +1111,13 @@ export default function StabilityChartSvg({
                     cy={y}
                     r={radius}
                     fill={pointColor}
-                    stroke="#FFFFFF"
+                    stroke={
+                      isCriticalAlert
+                        ? "#DC2626"
+                        : isCaution
+                          ? "#D97706"
+                          : "#FFFFFF"
+                    }
                     strokeWidth="1.75"
                   />
 

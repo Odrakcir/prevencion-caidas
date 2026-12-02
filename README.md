@@ -182,8 +182,8 @@ Las reglas se evalúan en **orden de prioridad (de mayor a menor severidad)** co
 
 | Prioridad | Condición Cinemática Lumbar | Estabilidad | Evento (`eventType`) | ¿Genera Alerta? |
 | :---: | :--- | :---: | :--- | :---: |
-| **1** | $\theta > 35^\circ$ **o** $\text{RMS} > 3.5\text{ m/s}^2$ | **`20%`** | `riesgo_inestabilidad` *(Riesgo Crítico / Pérdida de Equilibrio)* | Sí |
-| **2** | $20^\circ < \theta \le 35^\circ$ **o** $2.2 < \text{RMS} \le 3.5\text{ m/s}^2$ | **`60%`** | `inestabilidad_tronco` *(Inestabilidad / Balanceo Pronunciado)* | Sí |
+| **1** | $\theta > 35^\circ$ **o** $\text{RMS} > 3.5\text{ m/s}^2$ | **`20%`** | `riesgo_inestabilidad` *(Riesgo Crítico / Pérdida de Equilibrio)* | **Sí** *(Franja roja)* |
+| **2** | $20^\circ < \theta \le 35^\circ$ **o** $2.2 < \text{RMS} \le 3.5\text{ m/s}^2$ | **`60%`** | `inestabilidad_tronco` *(Precaución / Balanceo de Tronco)* | **No** *(Observación preventiva)* |
 | **3** | $\theta \le 10^\circ$ **y** $\text{RMS} < 0.5\text{ m/s}^2$ | **`100%`** | `estable` *(Reposo Erguido / Estable)* | No |
 | **4** | $\theta \le 20^\circ$ **y** $\text{RMS} \le 2.2\text{ m/s}^2$ | **`90%`** | `marcha_normal` *(Marcha Activa Controlada)* | No |
 

@@ -71,10 +71,16 @@ export default function StabilityChart({
       ? analyzeGaitProgression(liveData)
       : null;
 
+  // Solo las lecturas críticas (20%, franja roja < 50%) califican como alertas
+  const isCriticalReading = (d) =>
+    Boolean(
+      d && (d.isAlert === true || (d.isAlert === undefined && d.stability < 50)),
+    );
+
   const filteredDataSet =
     graphFilter === "alerts"
       ? currentDataSet.filter((d) =>
-          isHistoryMode ? (d.alertsCount || 0) > 0 : d.event !== null,
+          isHistoryMode ? (d.alertsCount || 0) > 0 : isCriticalReading(d),
         )
       : currentDataSet;
 
@@ -86,10 +92,10 @@ export default function StabilityChart({
         )
       : 0;
 
-  // En histórico sumamos los eventos reales de cada día; en vivo contamos los registros con alerta
+  // En histórico sumamos las alertas críticas de cada día; en vivo contamos únicamente lecturas críticas (20%)
   const totalAlerts = isHistoryMode
     ? currentDataSet.reduce((acc, d) => acc + (d.alertsCount || 0), 0)
-    : currentDataSet.filter((d) => d.event !== null).length;
+    : currentDataSet.filter(isCriticalReading).length;
 
   const daysWithAlerts = isHistoryMode
     ? currentDataSet.filter((d) => (d.alertsCount || 0) > 0).length
@@ -299,11 +305,11 @@ export default function StabilityChart({
                 <div style="font-size:13.5px;font-weight:800;color:#115E59;">${breakdown.marcha_normal} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.marcha_normal)}%)</span></div>
               </div>
               <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:7px;padding:6px 9px;">
-                <div style="font-size:9.5px;font-weight:800;color:#B45309;text-transform:uppercase;">Inestabilidad (60%)</div>
+                <div style="font-size:9.5px;font-weight:800;color:#B45309;text-transform:uppercase;">Precaución / Balanceo (60%)</div>
                 <div style="font-size:13.5px;font-weight:800;color:#92400E;">${breakdown.inestabilidad_tronco} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.inestabilidad_tronco)}%)</span></div>
               </div>
               <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:7px;padding:6px 9px;">
-                <div style="font-size:9.5px;font-weight:800;color:#B91C1C;text-transform:uppercase;">Riesgo Crítico (20%)</div>
+                <div style="font-size:9.5px;font-weight:800;color:#B91C1C;text-transform:uppercase;">Alerta Preventiva (20%)</div>
                 <div style="font-size:13.5px;font-weight:800;color:#991B1B;">${breakdown.riesgo_inestabilidad} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.riesgo_inestabilidad)}%)</span></div>
               </div>
             </div>
@@ -387,10 +393,10 @@ export default function StabilityChart({
           </div>
 
           <p style="margin:8px 0 0 0;font-size:10.5px;color:#64748B;line-height:1.45;">
-            <strong>Criterios cinemáticos lumbares (eje vertical ay):</strong> Reposo Estable (100%): θ ≤ 10° y RMS &lt; 0.5 m/s² · Marcha Controlada (90%): θ ≤ 20° y RMS ≤ 2.2 m/s² · Inestabilidad de Tronco (60%): 20° &lt; θ ≤ 35° o RMS 2.2–3.5 m/s² · Riesgo Crítico (20%): θ &gt; 35° o RMS &gt; 3.5 m/s².
+            <strong>Criterios cinemáticos lumbares (eje vertical ay):</strong> Reposo Estable (100%): θ ≤ 10° y RMS &lt; 0.5 m/s² · Marcha Controlada (90%): θ ≤ 20° y RMS ≤ 2.2 m/s² · Precaución / Balanceo de Tronco (60%, observación): 20° &lt; θ ≤ 35° o RMS 2.2–3.5 m/s² · Alerta Preventiva — Pérdida Momentánea de Equilibrio (20%): θ &gt; 35° o RMS &gt; 3.5 m/s².
           </p>
-          <p style="margin:6px 0 0 0;font-size:10.5px;color:#64748B;font-style:italic;">
-            Documento generado con fines exclusivamente educativos, preventivos y de investigación universitaria. El indicador de deterioro refleja únicamente variaciones en las lecturas del sensor lumbar de cintura y no constituye diagnóstico médico.
+          <p style="margin:6px 0 0 0;font-size:10.5px;color:#64748B;font-style:italic;line-height:1.45;">
+            ℹ️ Aviso metodológico: Las curvas y porcentajes reflejan un Índice Experimental de Estabilidad Biomecánica con fines exclusivos de investigación preventiva y seguimiento funcional. No constituyen un diagnóstico clínico ni reemplazan la evaluación médica profesional.
           </p>
         </body>
       </html>
@@ -990,6 +996,33 @@ export default function StabilityChart({
 
       {!isEmptyInactive && !isLoadingData && (
         <>
+          <p
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              gap: "6px",
+              margin: "0 0 14px 0",
+              padding: "8px 11px",
+              backgroundColor: "#F8FAFC",
+              border: "1px solid #E2E8F0",
+              borderRadius: "8px",
+              fontSize: "12px",
+              color: "#64748B",
+              lineHeight: "1.45",
+            }}
+          >
+            <span aria-hidden="true" style={{ flexShrink: 0 }}>
+              ℹ️
+            </span>
+            <span>
+              <strong>Aviso metodológico:</strong> Las curvas y porcentajes
+              reflejan un Índice Experimental de Estabilidad Biomecánica con
+              fines exclusivos de investigación preventiva y seguimiento
+              funcional. No constituyen un diagnóstico clínico ni reemplazan la
+              evaluación médica profesional.
+            </span>
+          </p>
+
           <StabilityTooltip
             point={selectedGraphPoint}
             isHistoryMode={isHistoryMode}

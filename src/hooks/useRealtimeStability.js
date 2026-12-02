@@ -143,36 +143,48 @@ export function computeLumbarStability(rawPayload) {
   const rmsRaw = Math.max(0, toSafeNumber(data.imu_dinamica_rms_ms2, 0));
 
   // 3. Cálculo del Índice de Estabilidad (%) basado en theta y imu_dinamica_rms_ms2
+  // Solo el nivel 20% (franja roja 0–49%) califica como alerta crítica;
+  // el nivel 60% pertenece a Precaución (50–79%) como observación preventiva.
   let stability;
   let eventType;
   let stateLabel;
   let alertLabel;
+  let observationLabel;
   let isAlert;
+  let isCaution;
 
   if (theta > 35 || rmsRaw > 3.5) {
     stability = 20;
     eventType = "riesgo_inestabilidad";
-    stateLabel = "Riesgo Crítico / Pérdida de Equilibrio";
-    alertLabel = "Riesgo Crítico de Inestabilidad";
+    stateLabel = "Pérdida Momentánea de Equilibrio";
+    alertLabel = "Pérdida Momentánea de Equilibrio";
+    observationLabel = null;
     isAlert = true;
+    isCaution = false;
   } else if (theta > 20 || rmsRaw > 2.2) {
     stability = 60;
     eventType = "inestabilidad_tronco";
-    stateLabel = "Inestabilidad / Balanceo Pronunciado";
-    alertLabel = "Inestabilidad de Tronco";
-    isAlert = true;
+    stateLabel = "Precaución / Balanceo de Tronco";
+    alertLabel = null;
+    observationLabel = "Observación: Balanceo de Tronco (Precaución)";
+    isAlert = false;
+    isCaution = true;
   } else if (theta <= 10 && rmsRaw < 0.5) {
     stability = 100;
     eventType = "estable";
     stateLabel = "Reposo Erguido / Estable";
     alertLabel = null;
+    observationLabel = null;
     isAlert = false;
+    isCaution = false;
   } else {
     stability = 90;
     eventType = "marcha_normal";
     stateLabel = "Marcha Activa Controlada";
     alertLabel = null;
+    observationLabel = null;
     isAlert = false;
+    isCaution = false;
   }
 
   // Métricas adicionales del nodo lumbar (MPU6050)
@@ -208,7 +220,10 @@ export function computeLumbarStability(rawPayload) {
     eventType,
     stateLabel,
     alertLabel,
+    observationLabel,
+    alert: isAlert,
     isAlert,
+    isCaution,
     tilt,
     accelTotal,
     accelMax,
@@ -252,17 +267,20 @@ export function formatSingleEvent(event) {
         ? "Estable"
         : roundedStability >= 50
           ? "Precaución"
-          : "Alerta Crítica",
+          : "Alerta Preventiva",
     stateLabel: metrics.stateLabel,
     statusColor:
       roundedStability >= 80
         ? "#059669"
         : roundedStability >= 50
           ? "#D97706"
-          : "#DC2626",
+          : "#EF4444",
     event: metrics.alertLabel,
+    observation: metrics.observationLabel,
     eventType: metrics.eventType,
+    alert: metrics.isAlert,
     isAlert: metrics.isAlert,
+    isCaution: metrics.isCaution,
     tilt: metrics.tilt,
     accelTotal: metrics.accelTotal,
     accelMax: metrics.accelMax,
