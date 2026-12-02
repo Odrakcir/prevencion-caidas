@@ -1,5 +1,4 @@
-node\_modules\
 node_modules/
-dist
-.env 
-supabase_migrations_cuentas_participantes.sql
+dist/
+.env
+supabase_migration_cuentas_participantes.sql
