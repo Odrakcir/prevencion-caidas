@@ -3,17 +3,17 @@ import KinematicMethodologyAccordion from "./KinematicMethodologyAccordion";
 
 function describeTilt(tilt) {
   const t = Number(tilt) || 0;
-  if (t <= 10) return "Postura erguida";
-  if (t <= 20) return "Inclinación normal al caminar";
-  if (t <= 35) return "Inclinación notoria";
+  if (t <= 25) return "Postura erguida (lordosis natural)";
+  if (t <= 30) return "Inclinación normal al caminar";
+  if (t <= 42) return "Inclinación notoria";
   return "Inclinación muy marcada";
 }
 
 function describeMovement(rms) {
   const r = Number(rms) || 0;
-  if (r < 0.5) return "En reposo / muy suave";
-  if (r <= 2.2) return "Paso firme y controlado";
-  if (r <= 3.5) return "Movimiento algo agitado";
+  if (r < 0.6) return "En reposo / muy suave";
+  if (r <= 2.4) return "Paso firme y controlado";
+  if (r <= 3.8) return "Movimiento algo agitado";
   return "Movimiento brusco";
 }
 
@@ -184,8 +184,8 @@ export default function StabilityTooltip({
           }}
         >
           {isHistoryMode
-            ? `Alerta Preventiva: ${point.event || "Pérdida Momentánea de Equilibrio"}`
-            : "Alerta Preventiva: Pérdida Momentánea de Equilibrio"}
+            ? `Alerta Preventiva: ${point.event || "Inestabilidad Severa de Tronco"}`
+            : `Alerta Preventiva: ${point.event || "Inestabilidad Severa de Tronco"}`}
         </p>
       )}
 

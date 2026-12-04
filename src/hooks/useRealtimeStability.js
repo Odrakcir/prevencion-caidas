@@ -132,19 +132,19 @@ export function computeLumbarStability(rawPayload) {
       : computedMagnitude;
 
   // 2. Ángulo de Inclinación Postural del Tronco (theta en grados)
-  // En el montaje del cinturón, la gravedad (~9.8 m/s²) se registra en el eje vertical ay
+  // En el montaje del cinturón, la gravedad (~9.8 m/s²) se registra en el eje vertical ay.
+  // Se usa la magnitud absoluta de ay para independizar el cálculo del signo/orientación del sensor.
+  const ayVert = Math.abs(ay);
   const cosAngle =
-    accelTotalRaw > 0
-      ? Math.min(1, Math.max(-1, Math.abs(ay) / accelTotalRaw))
-      : 1;
+    accelTotalRaw > 0 ? Math.min(1, Math.max(-1, ayVert / accelTotalRaw)) : 1;
   const theta = Math.acos(cosAngle) * (180 / Math.PI);
 
   // Aceleración dinámica cuadrática media (RMS dinámico en m/s²)
   const rmsRaw = Math.max(0, toSafeNumber(data.imu_dinamica_rms_ms2, 0));
 
-  // 3. Cálculo del Índice de Estabilidad (%) basado en theta y imu_dinamica_rms_ms2
+  // 3. Cálculo del Índice de Estabilidad (%) calibrado a la lordosis lumbar anatómica (L3–L5)
   // Solo el nivel 20% (franja roja 0–49%) califica como alerta crítica;
-  // el nivel 60% pertenece a Precaución (50–79%) como observación preventiva.
+  // el nivel 60% pertenece a Precaución (50–79%) como observación preventiva (NO suma alertas).
   let stability;
   let eventType;
   let stateLabel;
@@ -153,38 +153,44 @@ export function computeLumbarStability(rawPayload) {
   let isAlert;
   let isCaution;
 
-  if (theta > 35 || rmsRaw > 3.5) {
+  if (theta <= 25 && rmsRaw < 0.6) {
+    // Prioridad 1 — Reposo Estable (100%): tolera la lordosis lumbar natural en reposo (15°–25°)
+    stability = 100;
+    eventType = "estable";
+    stateLabel = "Reposo Estable";
+    alertLabel = null;
+    observationLabel = null;
+    isAlert = false;
+    isCaution = false;
+  } else if (theta <= 30 && rmsRaw <= 2.4) {
+    // Prioridad 2 — Marcha Normal / Dinámica Estable (90%)
+    stability = 90;
+    eventType = "normal";
+    stateLabel = "Marcha Normal";
+    alertLabel = null;
+    observationLabel = null;
+    isAlert = false;
+    isCaution = false;
+  } else if (theta > 42 || rmsRaw > 3.8) {
+    // Prioridad 4 — Desbalance Severo (20%): único nivel crítico que suma alertas
+    // Se evalúa antes que Precaución para que un pico severo nunca quede enmascarado por la otra variable.
     stability = 20;
-    eventType = "riesgo_inestabilidad";
-    stateLabel = "Pérdida Momentánea de Equilibrio";
-    alertLabel = "Pérdida Momentánea de Equilibrio";
+    eventType = "alerta";
+    stateLabel = "Inestabilidad Severa de Tronco";
+    alertLabel = "Inestabilidad Severa de Tronco";
     observationLabel = null;
     isAlert = true;
     isCaution = false;
-  } else if (theta > 20 || rmsRaw > 2.2) {
+  } else {
+    // Prioridad 3 — Observación Preventiva / Balanceo (60%):
+    // (theta > 30 && theta <= 42) || (rmsRaw > 2.4 && rmsRaw <= 3.8) sin exceder umbrales severos
     stability = 60;
-    eventType = "inestabilidad_tronco";
+    eventType = "marcha";
     stateLabel = "Precaución / Balanceo de Tronco";
     alertLabel = null;
     observationLabel = "Observación: Balanceo de Tronco (Precaución)";
     isAlert = false;
     isCaution = true;
-  } else if (theta <= 10 && rmsRaw < 0.5) {
-    stability = 100;
-    eventType = "estable";
-    stateLabel = "Reposo Erguido / Estable";
-    alertLabel = null;
-    observationLabel = null;
-    isAlert = false;
-    isCaution = false;
-  } else {
-    stability = 90;
-    eventType = "marcha_normal";
-    stateLabel = "Marcha Activa Controlada";
-    alertLabel = null;
-    observationLabel = null;
-    isAlert = false;
-    isCaution = false;
   }
 
   // Métricas adicionales del nodo lumbar (MPU6050)
@@ -561,8 +567,18 @@ export function analyzeGaitProgression(telemetryData) {
     validCountAll += 1;
     if (hasAlert) totalAlertsAll += 1;
 
-    if (event.eventType && eventBreakdown[event.eventType] !== undefined) {
-      eventBreakdown[event.eventType] += 1;
+    const eventTypeAlias = {
+      estable: "estable",
+      normal: "marcha_normal",
+      marcha_normal: "marcha_normal",
+      marcha: "inestabilidad_tronco",
+      inestabilidad_tronco: "inestabilidad_tronco",
+      alerta: "riesgo_inestabilidad",
+      riesgo_inestabilidad: "riesgo_inestabilidad",
+    };
+    const breakdownKey = event.eventType ? eventTypeAlias[event.eventType] : null;
+    if (breakdownKey && eventBreakdown[breakdownKey] !== undefined) {
+      eventBreakdown[breakdownKey] += 1;
     } else if (stability >= 95) {
       eventBreakdown.estable += 1;
     } else if (stability >= 80) {

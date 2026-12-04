@@ -4,18 +4,32 @@ import KinematicMethodologyAccordion from "./KinematicMethodologyAccordion";
 
 const EVENT_BADGE_MAP = {
   estable: {
-    label: "Reposo Erguido / Estable",
+    label: "Reposo Estable",
     code: "estable",
     bg: "#ECFDF5",
     color: "#047857",
     border: "#A7F3D0",
   },
+  normal: {
+    label: "Marcha Normal",
+    code: "normal",
+    bg: "#F0FDFA",
+    color: "#0F766E",
+    border: "#99F6E4",
+  },
   marcha_normal: {
-    label: "Marcha Activa Controlada",
+    label: "Marcha Normal",
     code: "marcha_normal",
     bg: "#F0FDFA",
     color: "#0F766E",
     border: "#99F6E4",
+  },
+  marcha: {
+    label: "Precaución / Balanceo de Tronco",
+    code: "marcha",
+    bg: "#FFFBEB",
+    color: "#B45309",
+    border: "#FDE68A",
   },
   inestabilidad_tronco: {
     label: "Precaución / Balanceo de Tronco",
@@ -24,8 +38,15 @@ const EVENT_BADGE_MAP = {
     color: "#B45309",
     border: "#FDE68A",
   },
+  alerta: {
+    label: "Alerta Preventiva: Inestabilidad Severa de Tronco",
+    code: "alerta",
+    bg: "#FEF2F2",
+    color: "#B91C1C",
+    border: "#FECACA",
+  },
   riesgo_inestabilidad: {
-    label: "Alerta Preventiva: Pérdida Momentánea de Equilibrio",
+    label: "Alerta Preventiva: Inestabilidad Severa de Tronco",
     code: "riesgo_inestabilidad",
     bg: "#FEF2F2",
     color: "#B91C1C",
@@ -34,9 +55,9 @@ const EVENT_BADGE_MAP = {
 };
 
 function getRmsTone(rms) {
-  if (rms > 3.5) return { color: "#DC2626", tag: "Alto (> 3.5)" };
-  if (rms > 2.2) return { color: "#D97706", tag: "Elevado (2.2–3.5)" };
-  if (rms >= 0.5) return { color: "#0F766E", tag: "Marcha controlada" };
+  if (rms > 3.8) return { color: "#DC2626", tag: "Alto (> 3.8)" };
+  if (rms > 2.4) return { color: "#D97706", tag: "Elevado (2.4–3.8)" };
+  if (rms >= 0.6) return { color: "#0F766E", tag: "Marcha normal" };
   return { color: "#059669", tag: "Reposo estable" };
 }
 

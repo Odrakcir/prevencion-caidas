@@ -94,17 +94,17 @@ export default function PrintModal({
     }
 
     let posture;
-    if (tilt <= 10) {
+    if (tilt <= 25) {
       posture = {
         headline: "Cuerpo erguido y firme",
         detail: "Mantuviste la espalda derecha y estable durante las pruebas.",
       };
-    } else if (tilt <= 20) {
+    } else if (tilt <= 30) {
       posture = {
         headline: "Postura natural al caminar",
         detail: "Una inclinación suave y habitual al desplazarse por la casa.",
       };
-    } else if (tilt <= 35) {
+    } else if (tilt <= 42) {
       posture = {
         headline: "Inclinación notoria en algunos tramos",
         detail:
@@ -119,18 +119,18 @@ export default function PrintModal({
     }
 
     let smoothness;
-    if (rms < 0.5) {
+    if (rms < 0.6) {
       smoothness = {
         headline: "Movimientos pausados y tranquilos",
         detail: "Desplazamiento muy sereno y sin sobresaltos durante el registro.",
       };
-    } else if (rms <= 2.2) {
+    } else if (rms <= 2.4) {
       smoothness = {
         headline: "Pasos fluidos y controlados",
         detail:
           "Tu caminata se mantuvo estable, con pasos y giros regulares y seguros.",
       };
-    } else if (rms <= 3.5) {
+    } else if (rms <= 3.8) {
       smoothness = {
         headline: "Pasos algo irregulares en algunos momentos",
         detail:

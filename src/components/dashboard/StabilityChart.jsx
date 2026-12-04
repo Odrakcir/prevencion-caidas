@@ -298,11 +298,11 @@ export default function StabilityChart({
             <!-- Distribución de estados cinemáticos calibrados -->
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
               <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:7px;padding:6px 9px;">
-                <div style="font-size:9.5px;font-weight:800;color:#047857;text-transform:uppercase;">Reposo Erguido (100%)</div>
+                <div style="font-size:9.5px;font-weight:800;color:#047857;text-transform:uppercase;">Reposo Estable (100%)</div>
                 <div style="font-size:13.5px;font-weight:800;color:#065F46;">${breakdown.estable} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.estable)}%)</span></div>
               </div>
               <div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:7px;padding:6px 9px;">
-                <div style="font-size:9.5px;font-weight:800;color:#0F766E;text-transform:uppercase;">Marcha Controlada (90%)</div>
+                <div style="font-size:9.5px;font-weight:800;color:#0F766E;text-transform:uppercase;">Marcha Normal (90%)</div>
                 <div style="font-size:13.5px;font-weight:800;color:#115E59;">${breakdown.marcha_normal} <span style="font-size:11px;font-weight:600;">(${pctOf(breakdown.marcha_normal)}%)</span></div>
               </div>
               <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:7px;padding:6px 9px;">
@@ -394,7 +394,7 @@ export default function StabilityChart({
           </div>
 
           <p style="margin:8px 0 0 0;font-size:10.5px;color:#64748B;line-height:1.45;">
-            <strong>Criterios cinemáticos lumbares (eje vertical ay):</strong> Reposo Estable (100%): θ ≤ 10° y RMS &lt; 0.5 m/s² · Marcha Controlada (90%): θ ≤ 20° y RMS ≤ 2.2 m/s² · Precaución / Balanceo de Tronco (60%, observación): 20° &lt; θ ≤ 35° o RMS 2.2–3.5 m/s² · Alerta Preventiva — Pérdida Momentánea de Equilibrio (20%): θ &gt; 35° o RMS &gt; 3.5 m/s².
+            <strong>Criterios cinemáticos lumbares L3–L5 (eje vertical |ay|):</strong> Reposo Estable (100%): θ ≤ 25° y RMS &lt; 0.6 m/s² · Marcha Normal (90%): θ ≤ 30° y RMS ≤ 2.4 m/s² · Precaución / Balanceo de Tronco (60%, observación): 30° &lt; θ ≤ 42° o RMS 2.4–3.8 m/s² · Alerta Preventiva — Inestabilidad Severa de Tronco (20%): θ &gt; 42° o RMS &gt; 3.8 m/s².
           </p>
           <p style="margin:6px 0 0 0;font-size:10.5px;color:#64748B;font-style:italic;line-height:1.45;">
             ℹ️ Aviso metodológico: Las curvas y porcentajes reflejan un Índice Experimental de Estabilidad Biomecánica con fines exclusivos de investigación preventiva y seguimiento funcional. No constituyen un diagnóstico clínico ni reemplazan la evaluación médica profesional.
